@@ -65,11 +65,11 @@ def get_map(mapID: str) -> _map:
     return map
 
 
-class chebPol:
+class ChebPol:
     """Generic shifted Chebyshev polynomial in [a, b]."""
 
     def __init__(self, a: float, b: float, mapID: str):
-        assert(b>a)
+        if not b=='inf': assert(b>a)
         self.a = a
         self.b = b
         map = get_map(mapID)
@@ -77,6 +77,7 @@ class chebPol:
         self.h = self.map.h 
         self.h_inv = self.map.h_inv
 
+    @staticmethod
     def _coeff_standard(n):
         """
         Standard Chebhyshev polynomial coefficients t_k, s.t.
@@ -132,18 +133,18 @@ class chebPol:
             return np.array([self._pol_fun(k, x) for k in range(n+1)]) 
         return pol_list_fun
 
-class chebPower:
+class ChebPower:
     """Power representation of a Chebyshev polynomial."""
 
-    def __init__(self, chebPol):
-        self.chebPol = chebPol
-        self.pol_list = chebPol.pol_list
+    def __init__(self, ChebPol):
+        self.ChebPol = ChebPol
+        self.pol_list = ChebPol.pol_list
     
     def _power_map(self, n):
         """
         Power representation of the Chebyshev polynomial. Given a map
         h(x) = Aa(x) + B, this function returns (h(x)^n)
-        It takes the polynomial list from chebPol
+        It takes the polynomial list from ChebPol
         as a numpy.ndarray Tn = array([T_0, T_1, ..., T_n]).
         NB: The highest degree of Chebyshev polynomial in 'Tn' is n_max=len(Tn)-1.
         Hence, len(Tn) must be > than 'n'.
@@ -164,15 +165,15 @@ class chebPower:
         a(x)^n given the array of Chebyshev polynomial
         Tn=[T0, T1, ..., Tn].
         """
-        A, B = self.chebPol.A, self.chebPol.B
-        Tn = self.chebPol.pol_list(n)
+        A, B = self.ChebPol.A, self.ChebPol.B
+        Tn = self.ChebPol.pol_list(n)
         # def of A(x) (it probably doesn't make sense to have it on his own)
         def Ax(Tn, n):  
             Tn = Tn[:n+1]
             if n==0:
                 out = 1
             else:
-                out = self.chebPol.pn(Tn, n) - sum(binom(n,k) * Ax(Tn[:(k+1)], k) * B**(n-k)  for k in range(n))
+                out = self.ChebPol.pn(Tn, n) - sum(binom(n,k) * Ax(Tn[:(k+1)], k) * B**(n-k)  for k in range(n))
             return out
         return Ax(Tn, n)/A**n
 
@@ -180,7 +181,7 @@ class chebPower:
         """
         Given the map h(x) = Aa(x) + B, this function returns
         the numpy.ndarray [a(x)^0, a(x), ..., a(x)^n] given the array
-        of Chebyshev polynomial Tn=[T0, T1, ..., Tn] obtained from chebPol.
+        of Chebyshev polynomial Tn=[T0, T1, ..., Tn] obtained from ChebPol.
         """
         out = np.array([])
         for d in range(n+1):
@@ -194,7 +195,7 @@ class chebPower:
         [ [a_1^{(0)}, ...], [a_0^{(1)},], ..., [a_0^{(n)}, ...] ]
         a(x)^n = \sum_k a_k^{(n)} \tilde{T}_k(x)
         """
-        inv = self.chebPol.coeff_matrix(n)
+        inv = self.ChebPol.coeff_matrix(n)
         mat = np.linalg.inv(inv)
         return mat 
 
@@ -208,13 +209,13 @@ class chebPower:
         return mat[n]
 
 
-class chebApp:
+class ChebApp:
 
-    def __init__(self, chebPol, func, *func_args):
-        self.chebPol = chebPol
-        self.a = self.chebPol.a
-        self.b = self.chebPol.b
-        self.h_inv = self.chebPol.h_inv
+    def __init__(self, ChebPol, func, *func_args):
+        self.ChebPol = ChebPol
+        self.a = self.ChebPol.a
+        self.b = self.ChebPol.b
+        self.h_inv = self.ChebPol.h_inv
 
         def func_internal(x):
             return func(x, *func_args)
@@ -242,7 +243,7 @@ class chebApp:
                 assert(self.a <= v <= self.b)
             Sn = 0
             for k, c in enumerate(coeff):
-                Sn += c*self.chebPol.pol(k)(v)
+                Sn += c*self.ChebPol.pol(k)(v)
             Sn_a = np.append(Sn_a, Sn)
         return Sn_a
 
