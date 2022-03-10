@@ -132,6 +132,19 @@ class ChebPol:
         def pol_list_fun(x):
             return np.array([self._pol_fun(k, x) for k in range(n+1)]) 
         return pol_list_fun
+    
+    def zeros(self, n: int):
+        """Zeros of the Chebyshev polynomial of degree n."""
+        zeros_standard = np.cos([(k+0.5)*np.pi/(n) for k in range(n)])
+        out = self.h_inv(zeros_standard)
+        return out
+    
+    def extrema(self, n: int):
+        """Extrema of the Chebyshev polynomial of degree n."""
+        extrema_standard = np.cos([k*np.pi/n for k in range(n+1)])
+        out = self.h_inv(extrema_standard)
+        return out
+
 
 class ChebPower:
     """Power representation of a Chebyshev polynomial."""
