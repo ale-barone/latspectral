@@ -240,8 +240,21 @@ class ChebApp:
             return  2/np.pi * self.func_internal(self.h_inv(np.cos(theta))) * np.cos(k*theta)
         out = [quad(integrand, 0, np.pi, args=k)[0] for k in range(n+1)] 
         return out
+    
+    def coeff_bar(self, n):
+        """Coefficients of the approximation in base variable 'x'."""
+        c = self.coeff(n) 
+        c = np.concatenate([[c[0]/2], c[1:]])
+        tn_mat = self.ChebPol.coeff_matrix(n).T
+        
+        cbar = np.empty(n+1)
+        for k in range(n+1):
+            tk = tn_mat[k]
+            cbar[k] = sum(c[j]*tk[j] for j in range(k, n+1))
+        return cbar
    
     def eval(self, n: int, x: np.ndarray):
+        # FIXME: speed me up, avoid appending
         """
         Evaluate Chebyshev approximation of order n at the points x
         of the function func.
