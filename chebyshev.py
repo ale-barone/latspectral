@@ -23,6 +23,10 @@ class _map:
                 return self.A*x + self.B
             self.h = h
 
+            def der_h(x):
+                return self.A
+            self.der_h = der_h
+
             def h_inv(y):
                 """Inverse of map h."""
                 return 1/self.A*y - self.B/self.A  
@@ -48,6 +52,10 @@ class _map:
                 return self.A*np.exp(-x) + self.B
             self.h = h
 
+            def der_h(x):
+                return -self.A*np.exp(-x)
+            self.der_h = der_h
+
             def h_inv(x):
                 return -np.log((x-self.B)/self.A)  
             self.h_inv = h_inv
@@ -72,6 +80,7 @@ class ChebPol:
         if not b=='inf': assert(b>a)
         self.a = a
         self.b = b
+        self.mapID = mapID
         map = get_map(mapID)
         self.map = map(a, b)
         self.h = self.map.h 
@@ -145,6 +154,49 @@ class ChebPol:
         out = self.h_inv(extrema_standard)
         return out
 
+
+def _standard_weight(x):
+    return 1/np.sqrt(1-x**2)
+
+def weight(a, b , mapID):
+    map = get_map(mapID)
+    map = map(a, b)
+    def func(x):
+        h = map.h
+        der_h = map.der_h
+        out = _standard_weight(h(x)) * np.abs(der_h(x))
+        return out
+    return func
+
+def scalar_product(chebPol, n, m):
+    a, b = (chebPol.a, chebPol.b)
+    mapID = chebPol.mapID
+    chebPol_n = chebPol.pol(n)
+    chebPol_m = chebPol.pol(m)
+    omega = weight(a, b, mapID)
+
+    def product(x):
+        return chebPol_n(x)*chebPol_m(x)*omega(x)
+    
+    out = quad(product, a, b)[0]
+
+    if out < 1e-10:
+        out = 0
+    return out
+
+def project(chebPol, n, func, *func_args):
+    a, b = (chebPol.a, chebPol.b)
+    chebPol_n = chebPol.pol(n)
+    mapID = chebPol.mapID
+    omega = weight(a, b, mapID)
+
+    def func_internal(x):
+        return func(x, *func_args)
+    def integrand(x):
+        return func_internal(x)*chebPol_n(x)*omega(x)
+    
+    out = quad(integrand, a, b)[0]
+    return out
 
 class ChebPower:
     """Power representation of a Chebyshev polynomial."""
@@ -238,7 +290,7 @@ class ChebApp:
         """Calculate coefficients of the approximation."""
         def integrand(theta, k):
             return  2/np.pi * self.func_internal(self.h_inv(np.cos(theta))) * np.cos(k*theta)
-        out = [quad(integrand, 0, np.pi, args=k)[0] for k in range(n+1)] 
+        out = np.array([quad(integrand, 0, np.pi, args=k)[0] for k in range(n+1)])
         return out
     
     def coeff_bar(self, n):
@@ -268,10 +320,14 @@ class ChebApp:
             else:
                 assert(self.a <= v <= self.b)
             Sn = 0
+            # TODO: could probably reimplement this using tensordot
             for k, c in enumerate(coeff):
                 Sn += c*self.ChebPol.pol(k)(v)
             Sn_a = np.append(Sn_a, Sn)
         return Sn_a
 
-
-
+    def diff_function(self, n: int, x):
+        coeff = self.coeff(n)
+        coeff = np.concatenate([[coeff[0]/2], coeff[1:]])
+        app = np.sum(coeff*self.ChebPol.pol(n)(x))
+        return self.func_internal(x)-app
