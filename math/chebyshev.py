@@ -108,6 +108,9 @@ class ChebPol:
             out = np.append(out, tj)
         return out
 
+    def _coeff_standard_matrix(self, n):
+        return np.array([np.append(self._coeff_standard(k), [0 for i in range(n-k)] ) for k in range(n+1)])
+
     def coeff(self, n):
         """
         Generic shifted Chebhyshev polynomial coefficients \tilde{t}_k, s.t.
@@ -121,6 +124,63 @@ class ChebPol:
             tk_tilde = A**k * sum( binom(j, k) * tn[j] * B**(j-k) for j in range(k, n+1) )
             out = np.append(out, tk_tilde)        
         return out
+
+    def _pascal_matrix(self, n):
+        c = np.zeros(shape=(n+1, n+1))
+        for i in range(n+1):
+            for j in range(i+1):
+                c[i,j] = binom(i, j)
+        return c
+
+    def _boh_c(self, n):
+        A, B = self.map.A, self.map.B
+        c = np.zeros(shape=(n+1, n+1))
+        for i in range(n+1):
+            for j in range(i+1):
+                c[i,j] = A**j * B**(i-j) * binom(i, j)
+        
+        return c
+
+    def _cross_check_coeff(self, n):
+        A, B = self.map.A, self.map.B
+        c = np.zeros(shape=(n+1, n+1))
+        tn_matrix = np.zeros(shape=(n+1, n+1))
+        for i in range(n+1):
+            tn_matrix[i] = np.append(self._coeff_standard(i), np.zeros(n-i))
+            for j in range(i+1):
+                c[i,j] = A**j * B**(i-j) * binom(i, j)
+        
+        return tn_matrix@c
+    
+    def _cross_check_coeff_pascal(self, n):
+        A, B = self.map.A, self.map.B
+        Adiag = np.diag(np.array([(A/B)**i for i in range(n+1)]))
+        Bdiag = np.diag(np.array([(B)**i for i in range(n+1)]))
+        P  = self._pascal_matrix(n)
+        tn_matrix = np.zeros(shape=(n+1, n+1))
+        for i in range(n+1):
+            tn_matrix[i] = np.append(self._coeff_standard(i), np.zeros(n-i))
+
+        return tn_matrix@Bdiag@P@Adiag
+
+    def _BPA(self, n):
+        A, B = self.map.A, self.map.B
+        Adiag = np.diag(np.array([(A/B)**i for i in range(n+1)]))
+        Bdiag = np.diag(np.array([(B)**i for i in range(n+1)]))
+        P  = self._pascal_matrix(n)
+        return Bdiag@P@Adiag
+
+
+    def _cross_check_coeff_power(self, n):
+        A, B = self.map.A, self.map.B
+        c = np.zeros(shape=(n+1, n+1))
+        tn_matrix = np.zeros(shape=(n+1, n+1))
+        for i in range(n+1):
+            tn_matrix[i] = np.append(self._coeff_standard(i), np.zeros(n-i))
+            for j in range(i+1):
+                c[i,j] = A**j * B**(i-j) * binom(i, j)
+        
+        return np.linalg.inv(c)@np.linalg.inv(tn_matrix)
 
     def coeff_matrix(self, n):
         return np.array([np.append(self.coeff(k), [0 for i in range(n-k)] ) for k in range(n+1)])
