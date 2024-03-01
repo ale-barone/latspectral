@@ -90,12 +90,11 @@ def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
     # CHEB POLYNOMIALS
     ChebPol = ch.ChebPol(omega0, 'inf', 'exp')
     ChebPower = ch.ChebPower(ChebPol)
-    coeff = ChebPower.coeff_matrix(N)[1:]
-    Tn0_coeff = coeff[:,0]
-    coeff = coeff[:,1:]
-
-    coeff_tot = block_diag(*num_gammas*[coeff])
-    Tn0_coeff_tot = np.tile(Tn0_coeff, num_gammas)
+    
+    coeff = ChebPower.coeff_matrix(N)
+    coeff_tot = block_diag(*num_gammas*[coeff[1:,1:]])
+    # Tn0_coeff = coeff[1:,0]
+    Tn0_coeff_tot = np.tile(coeff[1:,0], num_gammas)
 
     # FIT FUNC
     def cheb_fit_func(Tn):
@@ -125,7 +124,7 @@ def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
             out = np.append(np.dot(cov_inv_sqrt, fit_func-data), prior(tn))
             return out
     
-        fit = least_squares(residual, guess)
+        fit = least_squares(residual, guess, ftol=1e-12, xtol=1e-12, gtol=1e-12)
         return wrapper(fit.x)
     
     # MEAN
