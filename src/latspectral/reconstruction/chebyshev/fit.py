@@ -1,6 +1,6 @@
 import numpy as np
 
-from .math import chebyshev as ch
+from latspectral.polynomials import chebyshev as ch
 from labc import data as dM
 from scipy.linalg import cholesky
 from scipy.optimize import least_squares
