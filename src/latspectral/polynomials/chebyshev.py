@@ -1,76 +1,9 @@
 import numpy as np
-import inspect
 from scipy.special import eval_chebyt as chebStandard
 from scipy.integrate import quad
 from scipy.special import binom 
 
-class _map:
-    """Map h: [a, b] -> [-1, 1] in the form h(x) = Aa(x) + B."""
-
-    class lin:
-        def __init__(self, a, b):
-            self.a = a
-            self.b = b
-            self.A = 2/(b-a)
-            self.B = -(b+a)/(b-a)
-            
-            def h(x):
-                """
-                Linear map h: [a, b] -> [-1, 1]
-                h(x) = 2x/(b-a) - (b+a)/(b-a)
-                """
-                # assert(self.a<=x<=self.b), "x=" + str(x) +" is not in [a,b]=[" + str(self.a) + "," + str(self.b) + "]"
-                return self.A*x + self.B
-            self.h = h
-
-            def der_h(x):
-                return self.A
-            self.der_h = der_h
-
-            def h_inv(y):
-                """Inverse of map h."""
-                return 1/self.A*y - self.B/self.A  
-            self.h_inv = h_inv
-    
-    class exp:
-        def __init__(self, a, b): 
-            if not b=='inf': assert(b>a)
-            self.a = a
-            self.b = b
-            if b=='inf':
-                self.A = + 2 / np.exp(-a)
-                self.B = - self.A*(np.exp(-a)) / 2
-            else:
-                self.A = 2 / (np.exp(-a)-np.exp(-b)) 
-                self.B = -(np.exp(-a)+np.exp(-b)) / (np.exp(-a)-np.exp(-b))
-        
-            def h(x):
-                """
-                Exponential map h: [a, b] -> [-1, 1]
-                h(x) = 2x/(exp(-a)-exp(-b) -(exp(-a)+exp(-b)) / (exp(-a)-exp(-b))
-                """
-                return self.A*np.exp(-x) + self.B
-            self.h = h
-
-            def der_h(x):
-                return -self.A*np.exp(-x)
-            self.der_h = der_h
-
-            def h_inv(x):
-                return -np.log((x-self.B)/self.A)  
-            self.h_inv = h_inv
-
-def _get_inner_classes(cls):
-    return [inner for inner in dir(cls) 
-            if inspect.isclass(getattr(cls, inner))
-            and not inner == '__class__']
-
-def get_map(mapID: str) -> _map:
-    list_map = _get_inner_classes(_map)
-    if mapID not in list_map:
-        raise ValueError(f"Map '{mapID}' not available. Defined map are {list_map}")
-    map = getattr(_map, mapID)
-    return map
+from latspectral.polynomials._maps import get_map
 
 
 class ChebPol:
