@@ -59,14 +59,14 @@ def Tn_fit(golden, corr):
 
 @pytest.fixture(scope="module")
 def Tn_linsys(golden, corr):
-    cheb = fit.ChebLinSys(float(golden["omega0"]), "inf")
+    cheb = fit.ChebLinSys(float(golden["omega0"]), np.inf)
     N = int(golden["N"])
     return {name: cheb.eval(corr[name][:N+1]) for name in CHANNELS}
 
 
 @pytest.fixture(scope="module")
 def kernel_coeff(golden, kernel, kernel_args):
-    pol = ch.ChebPol(float(golden["omega0"]), "inf", "exp")
+    pol = ch.ChebPol(float(golden["omega0"]), np.inf, "exp")
     coeff = ch.ChebApp(pol, kernel, *kernel_args).coeff(int(golden["N"]))
     coeff[0] = coeff[0]/2
     return coeff
@@ -84,7 +84,7 @@ def test_fit(golden, Tn_fit, name):
 
 @pytest.mark.parametrize("name", CHANNELS)
 def test_corr_from_Tn(golden, Tn_fit, name):
-    cheb = fit.ChebLinSys(float(golden["omega0"]), "inf")
+    cheb = fit.ChebLinSys(float(golden["omega0"]), np.inf)
     result = cheb.CJJbar_from_Tn(Tn_fit[name])
     assert_golden_fit(stack(result), golden[f"corr_from_Tn_{name}"])
 

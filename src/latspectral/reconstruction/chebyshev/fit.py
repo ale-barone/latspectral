@@ -88,7 +88,7 @@ def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
     
 
     # CHEB POLYNOMIALS
-    ChebPol = ch.ChebPol(omega0, 'inf', 'exp')
+    ChebPol = ch.ChebPol(omega0, np.inf, 'exp')
     ChebPower = ch.ChebPower(ChebPol)
     
     coeff = ChebPower.coeff_matrix(N)

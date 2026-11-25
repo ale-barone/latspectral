@@ -10,7 +10,7 @@ class ChebPol:
     """Generic shifted Chebyshev polynomial in [a, b]."""
 
     def __init__(self, a: float, b: float, mapID: str):
-        if not b=='inf': assert(b>a)
+        assert(b>a)
         self.a = a
         self.b = b
         self.mapID = mapID
@@ -161,7 +161,14 @@ def weight(a, b , mapID):
         return out
     return func
 
+def _check_finite(chebPol):
+    # Far from a, h(x) rounds to -1 and the weight diverges: quad would
+    # return a wrong result.
+    if np.isinf(chebPol.b):
+        raise ValueError(f"The integral needs a finite b, got b={chebPol.b}.")
+
 def scalar_product(chebPol, n, m):
+    _check_finite(chebPol)
     a, b = (chebPol.a, chebPol.b)
     mapID = chebPol.mapID
     chebPol_n = chebPol.pol(n)
@@ -178,6 +185,7 @@ def scalar_product(chebPol, n, m):
     return out
 
 def project(chebPol, n, func, *func_args):
+    _check_finite(chebPol)
     a, b = (chebPol.a, chebPol.b)
     chebPol_n = chebPol.pol(n)
     mapID = chebPol.mapID
@@ -308,10 +316,7 @@ class ChebApp:
         coeff = np.concatenate([[coeff[0]/2], coeff[1:]])
         Sn_a = np.array([])
         for v in x:
-            if self.b=='inf':
-                assert(self.a <= v)
-            else:
-                assert(self.a <= v <= self.b)
+            assert(self.a <= v <= self.b)
             Sn = 0
             # TODO: could probably reimplement this using tensordot
             for k, c in enumerate(coeff):

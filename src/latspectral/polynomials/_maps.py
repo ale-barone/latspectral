@@ -24,6 +24,8 @@ class Map(ABC):
 class LinMap(Map):
 
     def __init__(self, a, b):
+        if np.isinf(b):
+            raise ValueError(f"The linear map needs a finite b, got b={b}.")
         super().__init__(a, b)
         self.A = 2/(b-a)
         self.B = -(b+a)/(b-a)
@@ -46,19 +48,18 @@ class LinMap(Map):
 class ExpMap(Map):
 
     def __init__(self, a, b):
-        if not b=='inf': assert(b>a)
+        assert(b>a)
         super().__init__(a, b)
-        if b=='inf':
-            self.A = + 2 / np.exp(-a)
-            self.B = - self.A*(np.exp(-a)) / 2
-        else:
-            self.A = 2 / (np.exp(-a)-np.exp(-b))
-            self.B = -(np.exp(-a)+np.exp(-b)) / (np.exp(-a)-np.exp(-b))
+        ea, eb = np.exp(-a), np.exp(-b)  # eb = 0 for b = np.inf
+        self.A = 2 / (ea - eb)
+        self.B = -(ea + eb) / (ea - eb)
 
     def h(self, x):
         """
         Exponential map h: [a, b] -> [-1, 1]
-        h(x) = 2x/(exp(-a)-exp(-b) -(exp(-a)+exp(-b)) / (exp(-a)-exp(-b))
+        h(x) = 2exp(-x)/(exp(-a)-exp(-b))
+               - (exp(-a)+exp(-b))/(exp(-a)-exp(-b))
+        For b = np.inf, h(x) = 2exp(a-x) - 1.
         """
         return self.A*np.exp(-x) + self.B
 

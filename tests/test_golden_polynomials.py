@@ -10,17 +10,17 @@ TOL = 1e-12
 # tolerance is relative to its largest entry.
 TOL_POWER_MATRIX = 1e-9
 
-# Name in the reference file -> (interval end, map).
+# Name in the reference file -> (finite interval, map).
 BASES = {
-    "exp_inf": ("inf", "exp"),
-    "exp_fin": ("finite", "exp"),
-    "lin_fin": ("finite", "lin"),
+    "exp_inf": (False, "exp"),
+    "exp_fin": (True, "exp"),
+    "lin_fin": (True, "lin"),
 }
 
 
 def make_pol(golden, name):
-    end, map_id = BASES[name]
-    b = "inf" if end == "inf" else float(golden["b_finite"])
+    finite, map_id = BASES[name]
+    b = float(golden["b_finite"]) if finite else np.inf
     return ch.ChebPol(float(golden["omega0"]), b, map_id)
 
 
