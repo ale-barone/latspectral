@@ -7,7 +7,7 @@ from latspectral.polynomials import chebyshev as ch
 labc_data = pytest.importorskip("labc.data")
 labc_stats = pytest.importorskip("labc.stats")
 
-from latspectral.reconstruction.chebyshev import fit  # noqa: E402
+from latspectral.reconstruction.chebyshev import fit, linsys  # noqa: E402
 
 # The linear system is ill conditioned, so the tolerance is relative to
 # the largest entry.
@@ -59,7 +59,7 @@ def Tn_fit(golden, corr):
 
 @pytest.fixture(scope="module")
 def Tn_linsys(golden, corr):
-    cheb = fit.ChebLinSys(float(golden["omega0"]), np.inf)
+    cheb = linsys.ChebLinSys(float(golden["omega0"]), np.inf)
     N = int(golden["N"])
     return {name: cheb.eval(corr[name][:N+1]) for name in CHANNELS}
 
@@ -84,7 +84,7 @@ def test_fit(golden, Tn_fit, name):
 
 @pytest.mark.parametrize("name", CHANNELS)
 def test_corr_from_Tn(golden, Tn_fit, name):
-    cheb = fit.ChebLinSys(float(golden["omega0"]), np.inf)
+    cheb = linsys.ChebLinSys(float(golden["omega0"]), np.inf)
     result = cheb.CJJbar_from_Tn(Tn_fit[name])
     assert_golden_fit(stack(result), golden[f"corr_from_Tn_{name}"])
 
