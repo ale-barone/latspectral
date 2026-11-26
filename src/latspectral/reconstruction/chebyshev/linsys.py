@@ -38,7 +38,7 @@ class ChebLinSys:
 
     def check_CJJbar(self, CJJbar, Tn=None):
         T = len(CJJbar)
-        if Tn==None:
+        if Tn is None:
             Tn = self.eval(CJJbar)
         
         CJJbar_fit = 0*CJJbar

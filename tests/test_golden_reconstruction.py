@@ -96,3 +96,13 @@ def test_observable(golden, kernel_coeff, Tn_fit, Tn_linsys, name):
 
     assert_golden_fit(stack(obs_fit), golden[f"obs_fit_{name}"])
     assert_golden_linsys(stack(obs_linsys), golden[f"obs_linsys_{name}"])
+
+
+@pytest.mark.parametrize("name", CHANNELS)
+def test_check_corr(golden, corr, Tn_linsys, name):
+    cheb = linsys.ChebLinSys(float(golden["omega0"]), np.inf)
+    data = corr[name][:int(golden["N"])+1]
+
+    # The linear system is solved exactly: no difference from the data.
+    for result in cheb.check_CJJbar(data), cheb.check_CJJbar(data, Tn_linsys[name]):
+        assert_allclose(stack(result), 0, atol=TOL_LINSYS)
