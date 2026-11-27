@@ -206,7 +206,7 @@ class ChebPower:
         self.ChebPol = ChebPol
         self.pol_list = ChebPol.pol_list
     
-    def _power_map(self, n):
+    def _power_map(self, Tn, n):
         """
         Power representation of the Chebyshev polynomial. Given a map
         h(x) = Aa(x) + B, this function returns (h(x)^n)
@@ -215,7 +215,6 @@ class ChebPower:
         NB: The highest degree of Chebyshev polynomial in 'Tn' is n_max=len(Tn)-1.
         Hence, len(Tn) must be > than 'n'.
         """  
-        Tn = self.pol_list(n)
         out=0
         for j in range(n+1):
             if (n-j)%2==0:
@@ -228,31 +227,33 @@ class ChebPower:
     def power(self, n):
         """
         Given the map h(x) = Aa(x) + B, this function returns
-        a(x)^n given the array of Chebyshev polynomial
-        Tn=[T0, T1, ..., Tn].
+        the function a(x)^n, computed from the array of Chebyshev
+        polynomial Tn=[T0, T1, ..., Tn] obtained from ChebPol.
         """
-        A, B = self.ChebPol.A, self.ChebPol.B
-        Tn = self.ChebPol.pol_list(n)
+        A, B = self.ChebPol.map.A, self.ChebPol.map.B
         # def of A(x) (it probably doesn't make sense to have it on his own)
         def Ax(Tn, n):  
             Tn = Tn[:n+1]
             if n==0:
-                out = 1
+                out = Tn[0] # T_0 = 1, with the shape of x
             else:
-                out = self.ChebPol.pn(Tn, n) - sum(binom(n,k) * Ax(Tn[:(k+1)], k) * B**(n-k)  for k in range(n))
+                out = self._power_map(Tn, n) - sum(binom(n,k) * Ax(Tn[:(k+1)], k) * B**(n-k)  for k in range(n))
             return out
-        return Ax(Tn, n)/A**n
+
+        def power_fun(x):
+            Tn = self.pol_list(n)(x)
+            return Ax(Tn, n)/A**n
+        return power_fun
 
     def power_list(self, n):
         """
         Given the map h(x) = Aa(x) + B, this function returns
-        the numpy.ndarray [a(x)^0, a(x), ..., a(x)^n] given the array
+        the function [a(x)^0, a(x), ..., a(x)^n], computed from the array
         of Chebyshev polynomial Tn=[T0, T1, ..., Tn] obtained from ChebPol.
         """
-        out = np.array([])
-        for d in range(n+1):
-            out = np.append(out, self.power(d))
-        return out
+        def power_list_fun(x):
+            return np.array([self.power(d)(x) for d in range(n+1)])
+        return power_list_fun
     
     def coeff_matrix(self, n):
         """
