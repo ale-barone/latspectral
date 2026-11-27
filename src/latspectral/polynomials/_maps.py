@@ -48,7 +48,7 @@ class LinMap(Map):
 class ExpMap(Map):
 
     def __init__(self, a, b):
-        assert(b>a)
+        assert b > a
         super().__init__(a, b)
         ea, eb = np.exp(-a), np.exp(-b)  # eb = 0 for b = np.inf
         self.A = 2 / (ea - eb)
@@ -78,5 +78,5 @@ _MAPS = {
 
 def get_map(mapID: str) -> type[Map]:
     if mapID not in _MAPS:
-        raise ValueError(f"Map '{mapID}' not available. Defined map are {list(_MAPS)}")
+        raise ValueError(f"Map '{mapID}' not available. Defined maps are {list(_MAPS)}")
     return _MAPS[mapID]

@@ -1,4 +1,4 @@
-"""Cross-checks of the coefficients, computed as products of matrices."""
+"""Cross-checks of the coefficients, as products of matrices."""
 
 import numpy as np
 from numpy.testing import assert_allclose

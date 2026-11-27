@@ -1,24 +1,13 @@
 import numpy as np
-
-from latspectral.polynomials import chebyshev as ch
 from labc import data as dM
-from scipy.linalg import cholesky
+from scipy.linalg import block_diag, cholesky
 from scipy.optimize import least_squares
 from scipy.special import erf
-from scipy.linalg import block_diag
 
-
-# def make_priors(N, num_bins, num_gammas, seed=0):
-#     np.random.seed(seed)
-#     mu_bins = np.random.normal(size=(num_bins, N*num_gammas))
-#     sigma = 1
-#     def func_prior(p):
-#         return (mu_bins-p)/sigma
-#     return func_prior
+from latspectral.polynomials import chebyshev as ch
 
 
 def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
-
     gammas_list = list(CJJbar_dict.keys())
     num_gammas = len(gammas_list)
     CJJbar_list = list(CJJbar_dict.values())
@@ -33,21 +22,18 @@ def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
 
     num_bins = len(CJJbar.bins)
 
-    
-
     # CHEB POLYNOMIALS
     ChebPol = ch.ChebPol(omega0, np.inf, 'exp')
     ChebPower = ch.ChebPower(ChebPol)
-    
+
     coeff = ChebPower.coeff_matrix(N)
-    coeff_tot = block_diag(*num_gammas*[coeff[1:,1:]])
-    # Tn0_coeff = coeff[1:,0]
-    Tn0_coeff_tot = np.tile(coeff[1:,0], num_gammas)
+    coeff_tot = block_diag(*num_gammas*[coeff[1:, 1:]])
+    Tn0_coeff_tot = np.tile(coeff[1:, 0], num_gammas)
 
     # FIT FUNC
     def cheb_fit_func(Tn):
         return np.dot(coeff_tot, Tn) + Tn0_coeff_tot
-    
+
     # PRIOR
     sigma = 1
     prior_mean = np.zeros(N*num_gammas)
@@ -65,16 +51,17 @@ def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
 
     # FITTER
     guess = np.zeros(N*num_gammas)
+
     def eval_fit(data, prior):
         def residual(tn):
             Tn = wrapper(tn)
             fit_func = cheb_fit_func(Tn)
             out = np.append(np.dot(cov_inv_sqrt, fit_func-data), prior(tn))
             return out
-    
+
         fit = least_squares(residual, guess, ftol=1e-12, xtol=1e-12, gtol=1e-12)
         return wrapper(fit.x)
-    
+
     # MEAN
     out_mean = eval_fit(CJJbar.mean, make_prior(prior_mean))
 

@@ -25,7 +25,7 @@ def golden() -> dict[str, np.ndarray]:
 
 @pytest.fixture(scope="session")
 def kernel():
-    """Kernel of the reference results: exponential cut off by a sigmoid."""
+    """Kernel of the reference results: exponential times sigmoid."""
     def func(omega, cut, sigma):
         return np.exp(-omega) * expit((cut - omega)/sigma)
     return func
