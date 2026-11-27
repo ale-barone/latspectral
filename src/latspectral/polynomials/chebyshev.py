@@ -230,19 +230,8 @@ class ChebPower:
         the function a(x)^n, computed from the array of Chebyshev
         polynomial Tn=[T0, T1, ..., Tn] obtained from ChebPol.
         """
-        A, B = self.ChebPol.map.A, self.ChebPol.map.B
-        # def of A(x) (it probably doesn't make sense to have it on his own)
-        def Ax(Tn, n):  
-            Tn = Tn[:n+1]
-            if n==0:
-                out = Tn[0] # T_0 = 1, with the shape of x
-            else:
-                out = self._power_map(Tn, n) - sum(binom(n,k) * Ax(Tn[:(k+1)], k) * B**(n-k)  for k in range(n))
-            return out
-
         def power_fun(x):
-            Tn = self.pol_list(n)(x)
-            return Ax(Tn, n)/A**n
+            return self.power_list(n)(x)[n]
         return power_fun
 
     def power_list(self, n):
@@ -251,8 +240,16 @@ class ChebPower:
         the function [a(x)^0, a(x), ..., a(x)^n], computed from the array
         of Chebyshev polynomial Tn=[T0, T1, ..., Tn] obtained from ChebPol.
         """
+        A, B = self.ChebPol.map.A, self.ChebPol.map.B
+
         def power_list_fun(x):
-            return np.array([self.power(d)(x) for d in range(n+1)])
+            Tn = self.pol_list(n)(x)
+            # (Aa)^m is h^m minus the lower powers in (Aa+B)^m
+            Aa = []
+            for m in range(n+1):
+                lower = sum(binom(m,k) * Aa[k] * B**(m-k) for k in range(m))
+                Aa.append(self._power_map(Tn, m) - lower)
+            return np.array([Aa[m]/A**m for m in range(n+1)])
         return power_list_fun
     
     def coeff_matrix(self, n):
