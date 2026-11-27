@@ -4,7 +4,16 @@ import numpy as np
 import pytest
 from scipy.special import expit
 
+from latspectral.polynomials import chebyshev as ch
+
 GOLDEN = Path(__file__).parent / "data" / "golden_v0.npz"
+
+# Interval end, map and its base variable a(x).
+BASES = {
+    "exp_inf": (np.inf, "exp", lambda x: np.exp(-x)),
+    "exp_fin": (3.0, "exp", lambda x: np.exp(-x)),
+    "lin_fin": (3.0, "lin", lambda x: x),
+}
 
 
 @pytest.fixture(scope="session")
@@ -26,3 +35,10 @@ def kernel():
 def kernel_args(golden) -> tuple[float, float]:
     """Cut and width of the kernel."""
     return float(golden["cut"]), float(golden["sigma"])
+
+
+@pytest.fixture(params=BASES)
+def basis(request):
+    """Polynomials on [0.5, b] and the base variable of their map."""
+    b, map_id, base_variable = BASES[request.param]
+    return ch.ChebPol(0.5, b, map_id), base_variable

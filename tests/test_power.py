@@ -7,19 +7,7 @@ from latspectral.polynomials import chebyshev as ch
 DEGREE = 10
 TOL = 1e-12
 
-# Interval end, map and its base variable a(x).
-BASES = {
-    "exp_inf": (np.inf, "exp", lambda x: np.exp(-x)),
-    "exp_fin": (3.0, "exp", lambda x: np.exp(-x)),
-    "lin_fin": (3.0, "lin", lambda x: x),
-}
 X = np.linspace(0.5, 3.0, 26)
-
-
-@pytest.fixture(params=BASES)
-def basis(request):
-    b, map_id, base_variable = BASES[request.param]
-    return ch.ChebPol(0.5, b, map_id), base_variable
 
 
 def assert_close(result, exact):
