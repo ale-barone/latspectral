@@ -65,11 +65,10 @@ def test_power_coeff_matrix(golden, name):
 @pytest.mark.parametrize("name", BASES)
 def test_weight(golden, name):
     pol = make_pol(golden, name)
-    weight = ch.weight(pol.a, pol.b, pol.mapID)
 
     # The weight diverges at the ends of the interval.
     x = golden["poly_x"][1:-1]
-    assert_golden(weight(x), golden[f"{name}_weight"])
+    assert_golden(pol.weight(x), golden[f"{name}_weight"])
 
 
 @pytest.mark.parametrize("name", BASES)
@@ -86,7 +85,7 @@ def test_approximation(golden, kernel, kernel_args, name):
 @pytest.mark.parametrize("name", BASES)
 def test_project(golden, kernel, kernel_args, name):
     pol = make_pol(golden, name)
-    result = [ch.project(pol, n, kernel, *kernel_args) for n in range(4)]
+    result = [pol.project(n, kernel, *kernel_args) for n in range(4)]
 
     # The coefficients are the projections divided by the norm, pi/2.
     assert_golden(result, np.pi/2 * golden[f"{name}_app_coeff"][:4])

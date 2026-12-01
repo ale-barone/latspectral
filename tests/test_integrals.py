@@ -13,7 +13,7 @@ NORM = np.array([np.pi] + DEGREE*[np.pi/2])
 
 def scalar_products(pol):
     return [
-        [ch.scalar_product(pol, n, m) for m in range(DEGREE+1)]
+        [pol.scalar_product(n, m) for m in range(DEGREE+1)]
         for n in range(DEGREE+1)
     ]
 
@@ -34,4 +34,4 @@ def test_scalar_product_large_interval(b):
 def test_project_polynomial(basis, n):
     pol, _ = basis
     exact = NORM[3] if n == 3 else 0
-    assert_allclose(ch.project(pol, n, pol.pol(3)), exact, rtol=0, atol=TOL)
+    assert_allclose(pol.project(n, pol.pol(3)), exact, rtol=0, atol=TOL)

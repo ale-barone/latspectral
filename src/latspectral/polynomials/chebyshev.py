@@ -98,53 +98,54 @@ class ChebPol:
         out = self.h_inv(extrema_standard)
         return out
 
+    @staticmethod
+    def _weight_standard(y):
+        r"""Weight of the standard polynomials, 1/\sqrt{1-y^2}."""
+        return 1/np.sqrt(1-y**2)
 
-def _standard_weight(x):
-    return 1/np.sqrt(1-x**2)
+    def weight(self, x):
+        r"""
+        Weight of the scalar product on [a, b],
+        w(x) = |h'(x)| / \sqrt{1-h(x)^2}.
+        """
+        return self._weight_standard(self.h(x)) * np.abs(self.map.der_h(x))
 
+    def _integrate(self, func):
+        r"""
+        Integral over [a, b] of func(x) times the weight of the
+        polynomials. With x = h^{-1}(cos(theta)) the weight cancels, so
+        that its divergence at the ends of the interval is harmless:
+        \int_a^b dx w(x) f(x) = \int_0^\pi dtheta f(h^{-1}(cos(theta))).
+        """
+        def integrand(theta):
+            return func(self.h_inv(np.cos(theta)))
 
-def weight(a, b, mapID):
-    map = get_map(mapID)
-    map = map(a, b)
+        return quad(integrand, 0, np.pi)[0]
 
-    def func(x):
-        h = map.h
-        der_h = map.der_h
-        out = _standard_weight(h(x)) * np.abs(der_h(x))
-        return out
-    return func
+    def scalar_product(self, n, m):
+        r"""
+        Scalar product of two polynomials,
+        \int_a^b dx w(x) \tilde{T}_n(x) \tilde{T}_m(x).
+        """
+        pol_n = self.pol(n)
+        pol_m = self.pol(m)
 
+        def product(x):
+            return pol_n(x)*pol_m(x)
 
-def _integrate(chebPol, func):
-    r"""
-    Integral over [a, b] of func(x) times the weight of the polynomials.
-    With x = h^{-1}(cos(theta)) the weight cancels, so that its
-    divergence at the ends of the interval is harmless:
-    \int_a^b dx w(x) f(x) = \int_0^\pi dtheta f(h^{-1}(cos(theta))).
-    """
-    def integrand(theta):
-        return func(chebPol.h_inv(np.cos(theta)))
+        return self._integrate(product)
 
-    return quad(integrand, 0, np.pi)[0]
+    def project(self, n, func, *func_args):
+        r"""
+        Projection of func on the polynomial of degree n,
+        \int_a^b dx w(x) f(x) \tilde{T}_n(x).
+        """
+        pol_n = self.pol(n)
 
+        def integrand(x):
+            return func(x, *func_args)*pol_n(x)
 
-def scalar_product(chebPol, n, m):
-    chebPol_n = chebPol.pol(n)
-    chebPol_m = chebPol.pol(m)
-
-    def product(x):
-        return chebPol_n(x)*chebPol_m(x)
-
-    return _integrate(chebPol, product)
-
-
-def project(chebPol, n, func, *func_args):
-    chebPol_n = chebPol.pol(n)
-
-    def integrand(x):
-        return func(x, *func_args)*chebPol_n(x)
-
-    return _integrate(chebPol, integrand)
+        return self._integrate(integrand)
 
 
 class ChebPower:
