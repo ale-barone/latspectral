@@ -6,7 +6,7 @@ from latspectral.polynomials import chebyshev as ch
 
 TOL = 1e-12
 
-# The matrix is inverted numerically and is ill conditioned, so the
+# The reference was inverted numerically and is ill conditioned, so the
 # tolerance is relative to its largest entry.
 TOL_POWER_MATRIX = 1e-9
 

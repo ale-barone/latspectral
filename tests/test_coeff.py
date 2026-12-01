@@ -1,6 +1,9 @@
 """Cross-checks of the coefficients, as products of matrices."""
 
+from fractions import Fraction
+
 import numpy as np
+import pytest
 from numpy.testing import assert_allclose
 from scipy.special import binom
 
@@ -11,6 +14,9 @@ TOL = 1e-12
 
 # The matrices are inverted numerically and are ill conditioned.
 TOL_POWER = 1e-9
+
+# Entry by entry, against exact arithmetic.
+TOL_EXACT = 1e-14
 
 
 def pascal_matrix(n):
@@ -71,3 +77,40 @@ def test_power_coeff(basis):
     )
     reference = ch.ChebPower(pol).coeff_matrix(DEGREE)
     assert_close(result, reference, tol=TOL_POWER)
+
+
+def exact_power_matrix(pol, n):
+    """Inverse of the matrix of the polynomials, in exact arithmetic."""
+    A, B = Fraction(float(pol.map.A)), Fraction(float(pol.map.B))
+
+    # T_{k+1} = 2 h T_k - T_{k-1}, coefficients in the powers of a.
+    T = [[Fraction(1)], [B, A]]
+    while len(T) <= n:
+        new = [Fraction(0)]*(len(T[-1]) + 1)
+        for j, c in enumerate(T[-1]):
+            new[j] += 2*B*c
+            new[j+1] += 2*A*c
+        for j, c in enumerate(T[-2]):
+            new[j] -= c
+        T.append(new)
+
+    # Inverse of a lower triangular matrix, by forward substitution.
+    inverse = []
+    for i in range(n+1):
+        row = [Fraction(int(i == k)) for k in range(n+1)]
+        for t in range(i):
+            row = [r - T[i][t]*p for r, p in zip(row, inverse[t])]
+        inverse.append([r/T[i][i] for r in row])
+    return np.array(inverse, dtype=float)
+
+
+@pytest.mark.parametrize("n", [1, 8, 15, 20])
+def test_power_matrix_exact(basis, n):
+    pol, _ = basis
+    result = ch.ChebPower(pol).coeff_matrix(n)
+    assert_allclose(result, exact_power_matrix(pol, n), rtol=TOL_EXACT, atol=0)
+
+
+def test_power_matrix_degree_zero(basis):
+    pol, _ = basis
+    np.testing.assert_array_equal(ch.ChebPower(pol).coeff_matrix(0), [[1]])

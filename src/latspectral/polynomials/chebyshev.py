@@ -208,9 +208,16 @@ class ChebPower:
         [[a_0^{(0)}, ...], [a_0^{(1)}, ...], ..., [a_0^{(n)}, ...]] of
         a(x)^n = \sum_k a_k^{(n)} \tilde{T}_k(x)
         """
-        inv = self.ChebPol.coeff_matrix(n)
-        mat = np.linalg.inv(inv)
-        return mat
+        A, B = self.ChebPol.map.A, self.ChebPol.map.B
+        D = np.zeros(shape=(n+1, n+1))  # a^i = (h-B)^i/A^i = sum_m D[i,m] h^m
+        H = np.zeros(shape=(n+1, n+1))  # h^m = sum_j H[m,j] T_j
+        for i in range(n+1):
+            for j in range(i+1):
+                D[i, j] = binom(i, j) * (-B)**(i-j) / A**i
+                if (i-j) % 2 == 0:
+                    H[i, j] = 2.0**(1-i) * binom(i, (i-j)/2)
+            H[i, 0] /= 2
+        return D @ H
 
     def coeff(self, n):
         r"""
