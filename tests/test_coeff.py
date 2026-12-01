@@ -18,6 +18,9 @@ TOL_POWER = 1e-9
 # Entry by entry, against exact arithmetic.
 TOL_EXACT = 1e-14
 
+# Entry by entry, relative to the sum of the sizes of the terms.
+TOL_INVERSE = 1e-14
+
 
 def pascal_matrix(n):
     c = np.zeros(shape=(n+1, n+1))
@@ -109,6 +112,19 @@ def test_power_matrix_exact(basis, n):
     pol, _ = basis
     result = ch.ChebPower(pol).coeff_matrix(n)
     assert_allclose(result, exact_power_matrix(pol, n), rtol=TOL_EXACT, atol=0)
+
+
+@pytest.mark.parametrize("n", [1, 8, 15, 20])
+def test_matrices_are_inverses(basis, n):
+    pol, _ = basis
+    C = pol.coeff_matrix(n)
+    P = ch.ChebPower(pol).coeff_matrix(n)
+
+    # The terms of the products cancel: at n = 20 rounding alone can
+    # change C @ P by O(1), so an absolute tolerance would not work.
+    for X, Y in (C, P), (P, C):
+        size = np.abs(X) @ np.abs(Y)
+        assert np.all(np.abs(X @ Y - np.eye(n+1)) <= TOL_INVERSE*size)
 
 
 def test_power_matrix_degree_zero(basis):
