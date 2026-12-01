@@ -277,7 +277,4 @@ class ChebApp:
         return sum(ck*Tk for ck, Tk in zip(coeff, Tn))
 
     def diff_function(self, n: int, x):
-        coeff = self.coeff(n)
-        coeff = np.concatenate([[coeff[0]/2], coeff[1:]])
-        app = np.sum(coeff*self.ChebPol.pol(n)(x))
-        return self.func_internal(x)-app
+        return self.func_internal(x) - self.eval(n, x)

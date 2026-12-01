@@ -42,3 +42,14 @@ def test_eval_outside_interval(basis):
     if np.isfinite(pol.b):
         with pytest.raises(AssertionError):
             app.eval(2, [1.0, pol.b + 0.1])
+
+
+@pytest.mark.parametrize("n", range(6))
+def test_diff_function(basis, n):
+    pol, _ = basis
+    func = pol.pol(DEGREE)
+    app = ch.ChebApp(pol, func)
+
+    exact = func(X) if n < DEGREE else np.zeros(len(X))
+    assert_allclose(app.diff_function(n, X), exact, rtol=0, atol=TOL)
+    assert_allclose(app.diff_function(n, X[3]), exact[3], rtol=0, atol=TOL)
