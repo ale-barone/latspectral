@@ -135,11 +135,7 @@ def scalar_product(chebPol, n, m):
     def product(x):
         return chebPol_n(x)*chebPol_m(x)
 
-    out = _integrate(chebPol, product)
-
-    if out < 1e-10:
-        out = 0
-    return out
+    return _integrate(chebPol, product)
 
 
 def project(chebPol, n, func, *func_args):
