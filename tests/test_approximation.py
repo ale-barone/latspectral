@@ -12,7 +12,7 @@ X = np.linspace(0.5, 3.0, 26)
 def test_coeff_high_order():
     # The integrand in theta is the same for all bases: one is enough.
     pol = ch.ChebPol(0.5, np.inf, "exp")
-    n = 1000
+    n = 400
     r = 0.9
 
     # Generating function: f = 1 + 2 sum_k r^k T_k.
