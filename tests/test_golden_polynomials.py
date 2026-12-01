@@ -46,7 +46,7 @@ def test_polynomials(golden, name):
     n = int(golden["degree"])
 
     assert_golden(pol.coeff_matrix(n), golden[f"{name}_coeff_matrix"])
-    assert_golden(pol.pol_list(n)(golden["poly_x"]), golden[f"{name}_pol_list"])
+    assert_golden(pol.polynomial_list(n)(golden["poly_x"]), golden[f"{name}_pol_list"])
     assert_golden(pol.zeros(n), golden[f"{name}_zeros"])
     # With b = inf the last extremum is infinite: log(0) is expected.
     assert_golden(pol.extrema(n), golden[f"{name}_extrema"])

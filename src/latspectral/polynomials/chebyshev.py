@@ -70,21 +70,21 @@ class ChebyshevPolynomials:
             for k in range(n+1)
         ])
 
-    def _pol_fun(self, n: int, x: float):
+    def _polynomial_fun(self, n: int, x: float):
         y = self.map.h(x)
         return chebStandard(n, y)
 
-    def pol(self, n: int):
+    def polynomial(self, n: int):
         """Chebyshev polynomial of degree n."""
-        def pol_fun(x):
-            return self._pol_fun(n, x)
-        return pol_fun
+        def polynomial_fun(x):
+            return self._polynomial_fun(n, x)
+        return polynomial_fun
 
-    def pol_list(self, n: int):
+    def polynomial_list(self, n: int):
         """List of Chebyshev polynomials up to degree n."""
-        def pol_list_fun(x):
-            return np.array([self._pol_fun(k, x) for k in range(n+1)])
-        return pol_list_fun
+        def polynomial_list_fun(x):
+            return np.array([self._polynomial_fun(k, x) for k in range(n+1)])
+        return polynomial_list_fun
 
     def zeros(self, n: int):
         """Zeros of the Chebyshev polynomial of degree n."""
@@ -130,7 +130,7 @@ class ChebyshevPolynomials:
         Scalar product of two polynomials,
         \int_a^b dx w(x) \tilde{T}_n(x) \tilde{T}_m(x).
         """
-        return self.project(n, self.pol(m))
+        return self.project(n, self.polynomial(m))
 
 
 class ChebyshevPower:
@@ -138,7 +138,7 @@ class ChebyshevPower:
 
     def __init__(self, ChebPol):
         self.ChebPol = ChebPol
-        self.pol_list = ChebPol.pol_list
+        self.polynomial_list = ChebPol.polynomial_list
 
     def _power_map(self, Tn, n):
         """
@@ -179,7 +179,7 @@ class ChebyshevPower:
         coeff = self.coeff_matrix(n)
 
         def power_list_fun(x):
-            Tn = self.pol_list(n)(x)
+            Tn = self.polynomial_list(n)(x)
             return np.array([
                 sum(ak*Tk for ak, Tk in zip(row, Tn))
                 for row in coeff
@@ -194,7 +194,7 @@ class ChebyshevPower:
         A, B = self.ChebPol.map.A, self.ChebPol.map.B
 
         def power_list_fun(x):
-            Tn = self.pol_list(n)(x)
+            Tn = self.polynomial_list(n)(x)
             # (Aa)^m is h^m minus the lower powers in (Aa+B)^m
             Aa = []
             for m in range(n+1):
@@ -272,7 +272,7 @@ class ChebyshevApprox:
 
         coeff = self.coeff(n)
         coeff = np.concatenate([[coeff[0]/2], coeff[1:]])
-        Tn = self.ChebPol.pol_list(n)(x)
+        Tn = self.ChebPol.polynomial_list(n)(x)
         return sum(ck*Tk for ck, Tk in zip(coeff, Tn))
 
     def diff_function(self, n: int, x):

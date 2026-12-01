@@ -39,7 +39,7 @@ def test_scalar_product_large_interval(b):
 def test_project_polynomial(basis, n):
     pol, _ = basis
     exact = NORM[3] if n == 3 else 0
-    assert_allclose(pol.project(n, pol.pol(3)), exact, rtol=0, atol=TOL)
+    assert_allclose(pol.project(n, pol.polynomial(3)), exact, rtol=0, atol=TOL)
 
 
 @pytest.mark.parametrize("n", range(DEGREE+1))
@@ -48,7 +48,7 @@ def test_project_weight(basis, kernel, kernel_args, n):
     pol, _ = basis
 
     def integrand(x):
-        return pol.weight(x) * kernel(x, *kernel_args) * pol.pol(n)(x)
+        return pol.weight(x) * kernel(x, *kernel_args) * pol.polynomial(n)(x)
 
     # The kernel is negligible beyond x = 30.
     exact = quad(integrand, pol.a, min(pol.b, 30))[0]

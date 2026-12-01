@@ -22,7 +22,7 @@ def test_coeff_high_order(generating_function):
 @pytest.mark.parametrize("n", range(6))
 def test_eval_of_polynomial(basis, n):
     pol, _ = basis
-    func = pol.pol(DEGREE)
+    func = pol.polynomial(DEGREE)
 
     # The coefficients of T_3 are 0, except c_3 = 1.
     exact = np.zeros(len(X)) if n < DEGREE else func(X)
@@ -57,7 +57,7 @@ def test_eval_outside_interval(basis):
 @pytest.mark.parametrize("n", range(6))
 def test_diff_function(basis, n):
     pol, _ = basis
-    func = pol.pol(DEGREE)
+    func = pol.polynomial(DEGREE)
     app = ch.ChebyshevApprox(pol, func)
 
     exact = func(X) if n < DEGREE else np.zeros(len(X))

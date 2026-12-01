@@ -20,7 +20,7 @@ def assert_close(result, exact):
 @pytest.mark.parametrize("n", range(DEGREE+1))
 def test_power_map(basis, n):
     pol, _ = basis
-    Tn = pol.pol_list(DEGREE)(X)
+    Tn = pol.polynomial_list(DEGREE)(X)
     assert_close(ch.ChebyshevPower(pol)._power_map(Tn, n), pol.h(X)**n)
 
 
