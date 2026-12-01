@@ -268,18 +268,13 @@ class ChebApp:
         Evaluate the Chebyshev approximation of order n of the function
         func at the points x.
         """
-        # FIXME: speed me up, avoid appending
+        x = np.asarray(x)
+        assert np.all((self.a <= x) & (x <= self.b))
+
         coeff = self.coeff(n)
         coeff = np.concatenate([[coeff[0]/2], coeff[1:]])
-        Sn_a = np.array([])
-        for v in x:
-            assert self.a <= v <= self.b
-            Sn = 0
-            # TODO: could probably reimplement this using tensordot
-            for k, c in enumerate(coeff):
-                Sn += c*self.ChebPol.pol(k)(v)
-            Sn_a = np.append(Sn_a, Sn)
-        return Sn_a
+        Tn = self.ChebPol.pol_list(n)(x)
+        return sum(ck*Tk for ck, Tk in zip(coeff, Tn))
 
     def diff_function(self, n: int, x):
         coeff = self.coeff(n)
