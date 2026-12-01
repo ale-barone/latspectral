@@ -169,11 +169,26 @@ class ChebPower:
         return power_fun
 
     def power_list(self, n):
-        """
+        r"""
         Given the map h(x) = Aa(x) + B, this function returns
-        the function [a(x)^0, a(x), ..., a(x)^n], computed from the
-        array of Chebyshev polynomials Tn=[T0, T1, ..., Tn] obtained
-        from ChebPol.
+        the function [a(x)^0, a(x), ..., a(x)^n], computed as
+        a(x)^m = \sum_k a_k^{(m)} \tilde{T}_k(x) from the coefficients
+        of coeff_matrix.
+        """
+        coeff = self.coeff_matrix(n)
+
+        def power_list_fun(x):
+            Tn = self.pol_list(n)(x)
+            return np.array([
+                sum(ak*Tk for ak, Tk in zip(row, Tn))
+                for row in coeff
+            ])
+        return power_list_fun
+
+    def _power_list_loop(self, n):
+        """
+        Same as power_list, with a loop over the powers instead of the
+        matrix of coefficients. Kept as a check.
         """
         A, B = self.ChebPol.map.A, self.ChebPol.map.B
 

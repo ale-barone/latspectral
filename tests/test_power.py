@@ -45,10 +45,32 @@ def test_power_of_number(basis):
     assert_close(power_list(X[3]), power_list(X)[:, 3])
 
 
-def test_power_coeff(basis):
+def test_power_list_shape(basis):
+    pol, _ = basis
+    n = 4
+    power_list = ch.ChebPower(pol).power_list(n)
+    x = X[:10]
+    reference = power_list(x)
+
+    # One row per polynomial and one per point must not be confused.
+    for shape in (n+1, 2), (2, n+1):
+        result = power_list(x.reshape(shape))
+        assert result.shape == (n+1, *shape)
+        assert_close(result, reference.reshape(n+1, *shape))
+
+
+def test_power_list_high_degree(basis):
+    pol, base_variable = basis
+    n = 20
+    result = ch.ChebPower(pol).power_list(n)(X)
+    for m in range(n+1):
+        assert_close(result[m], base_variable(X)**m)
+
+
+def test_power_list_loop(basis):
     pol, _ = basis
     power = ch.ChebPower(pol)
-    n = 5
-
-    # The same powers from the matrix of coefficients.
-    assert_close(power.coeff_matrix(n) @ pol.pol_list(n)(X), power.power_list(n)(X))
+    result = power.power_list(DEGREE)(X)
+    loop = power._power_list_loop(DEGREE)(X)
+    for m in range(DEGREE+1):
+        assert_close(result[m], loop[m])
