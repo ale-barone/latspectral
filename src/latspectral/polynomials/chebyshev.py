@@ -115,25 +115,27 @@ def weight(a, b, mapID):
     return func
 
 
-def _check_finite(chebPol):
-    # Far from a, h(x) rounds to -1 and the weight diverges: quad would
-    # return a wrong result.
-    if np.isinf(chebPol.b):
-        raise ValueError(f"The integral needs a finite b, got b={chebPol.b}.")
+def _integrate(chebPol, func):
+    r"""
+    Integral over [a, b] of func(x) times the weight of the polynomials.
+    With x = h^{-1}(cos(theta)) the weight cancels, so that its
+    divergence at the ends of the interval is harmless:
+    \int_a^b dx w(x) f(x) = \int_0^\pi dtheta f(h^{-1}(cos(theta))).
+    """
+    def integrand(theta):
+        return func(chebPol.h_inv(np.cos(theta)))
+
+    return quad(integrand, 0, np.pi)[0]
 
 
 def scalar_product(chebPol, n, m):
-    _check_finite(chebPol)
-    a, b = (chebPol.a, chebPol.b)
-    mapID = chebPol.mapID
     chebPol_n = chebPol.pol(n)
     chebPol_m = chebPol.pol(m)
-    omega = weight(a, b, mapID)
 
     def product(x):
-        return chebPol_n(x)*chebPol_m(x)*omega(x)
+        return chebPol_n(x)*chebPol_m(x)
 
-    out = quad(product, a, b)[0]
+    out = _integrate(chebPol, product)
 
     if out < 1e-10:
         out = 0
@@ -141,20 +143,12 @@ def scalar_product(chebPol, n, m):
 
 
 def project(chebPol, n, func, *func_args):
-    _check_finite(chebPol)
-    a, b = (chebPol.a, chebPol.b)
     chebPol_n = chebPol.pol(n)
-    mapID = chebPol.mapID
-    omega = weight(a, b, mapID)
-
-    def func_internal(x):
-        return func(x, *func_args)
 
     def integrand(x):
-        return func_internal(x)*chebPol_n(x)*omega(x)
+        return func(x, *func_args)*chebPol_n(x)
 
-    out = quad(integrand, a, b)[0]
-    return out
+    return _integrate(chebPol, integrand)
 
 
 class ChebPower:

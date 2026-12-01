@@ -34,11 +34,3 @@ def test_extrema_infinite_interval():
 def test_lin_map_infinite_interval():
     with pytest.raises(ValueError, match="finite b"):
         ch.ChebPol(0.5, np.inf, "lin")
-
-
-def test_integrals_infinite_interval():
-    pol = ch.ChebPol(0.5, np.inf, "exp")
-    with pytest.raises(ValueError, match="finite b"):
-        ch.scalar_product(pol, 0, 1)
-    with pytest.raises(ValueError, match="finite b"):
-        ch.project(pol, 0, np.exp)

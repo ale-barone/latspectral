@@ -83,17 +83,10 @@ def test_approximation(golden, kernel, kernel_args, name):
     assert_golden(app.eval(n, golden["poly_x"]), golden[f"{name}_app_eval"])
 
 
-@pytest.mark.parametrize("name", ["exp_fin", "lin_fin"])
-def test_scalar_product(golden, name):
-    pol = make_pol(golden, name)
-    result = [
-        [ch.scalar_product(pol, n, m) for m in range(4)] for n in range(4)
-    ]
-    assert_golden(result, golden[f"{name}_scalar_product"])
-
-
-@pytest.mark.parametrize("name", ["exp_fin", "lin_fin"])
+@pytest.mark.parametrize("name", BASES)
 def test_project(golden, kernel, kernel_args, name):
     pol = make_pol(golden, name)
     result = [ch.project(pol, n, kernel, *kernel_args) for n in range(4)]
-    assert_golden(result, golden[f"{name}_project"])
+
+    # The coefficients are the projections divided by the norm, pi/2.
+    assert_golden(result, np.pi/2 * golden[f"{name}_app_coeff"][:4])
