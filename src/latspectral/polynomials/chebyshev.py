@@ -245,7 +245,9 @@ class ChebApp:
         """Calculate coefficients of the approximation."""
         def integrand(theta, k):
             return 2/np.pi * self.func_internal(self.h_inv(np.cos(theta))) * np.cos(k*theta)
-        out = np.array([quad(integrand, 0, np.pi, args=k)[0] for k in range(n+1)])
+        # The default limit, 50 subdivisions, is too low for the
+        # oscillations of cos(k*theta) at large k.
+        out = np.array([quad(integrand, 0, np.pi, args=k, limit=1000)[0] for k in range(n+1)])
         return out
 
     def coeff_bar(self, n):
