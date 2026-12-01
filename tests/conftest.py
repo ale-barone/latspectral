@@ -42,3 +42,13 @@ def basis(request):
     """Polynomials on [0.5, b] and the base variable of their map."""
     b, map_id, base_variable = BASES[request.param]
     return ch.ChebPol(0.5, b, map_id), base_variable
+
+
+@pytest.fixture(scope="session")
+def generating_function():
+    """Function with known coefficients: f = 1 + 2 sum_k r^k T_k."""
+    def make(pol, r):
+        def func(x):
+            return (1 - r**2)/(1 - 2*r*pol.h(x) + r**2)
+        return func
+    return make

@@ -9,18 +9,14 @@ TOL = 1e-12
 X = np.linspace(0.5, 3.0, 26)
 
 
-def test_coeff_high_order():
+def test_coeff_high_order(generating_function):
     # The integrand in theta is the same for all bases: one is enough.
     pol = ch.ChebPol(0.5, np.inf, "exp")
     n = 400
     r = 0.9
 
-    # Generating function: f = 1 + 2 sum_k r^k T_k.
-    def func(x):
-        return (1 - r**2)/(1 - 2*r*pol.h(x) + r**2)
-
-    exact = 2*r**np.arange(n+1)
-    assert_allclose(ch.ChebApp(pol, func).coeff(n), exact, rtol=0, atol=TOL)
+    app = ch.ChebApp(pol, generating_function(pol, r))
+    assert_allclose(app.coeff(n), 2*r**np.arange(n+1), rtol=0, atol=TOL)
 
 
 @pytest.mark.parametrize("n", range(6))

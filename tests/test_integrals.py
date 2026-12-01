@@ -1,11 +1,16 @@
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy.integrate import quad
 
 from latspectral.polynomials import chebyshev as ch
 
 TOL = 1e-12
 DEGREE = 5
+
+# The weight diverges at the ends of the interval, so the integral over
+# x is less accurate.
+TOL_WEIGHT = 1e-9
 
 # Norm of the polynomials: pi for T_0, pi/2 for the others.
 NORM = np.array([np.pi] + DEGREE*[np.pi/2])
@@ -35,3 +40,32 @@ def test_project_polynomial(basis, n):
     pol, _ = basis
     exact = NORM[3] if n == 3 else 0
     assert_allclose(pol.project(n, pol.pol(3)), exact, rtol=0, atol=TOL)
+
+
+@pytest.mark.parametrize("n", range(DEGREE+1))
+@pytest.mark.filterwarnings("ignore::scipy.integrate.IntegrationWarning")
+def test_project_weight(basis, kernel, kernel_args, n):
+    pol, _ = basis
+
+    def integrand(x):
+        return pol.weight(x) * kernel(x, *kernel_args) * pol.pol(n)(x)
+
+    # The kernel is negligible beyond x = 30.
+    exact = quad(integrand, pol.a, min(pol.b, 30))[0]
+    result = pol.project(n, kernel, *kernel_args)
+    assert_allclose(result, exact, rtol=0, atol=TOL_WEIGHT)
+
+
+@pytest.mark.parametrize("n", [0, 1, 100, 400, 1000])
+def test_project_high_order(basis, generating_function, n):
+    pol, _ = basis
+    r = 0.9
+    result = pol.project(n, generating_function(pol, r))
+    assert_allclose(result, np.pi * r**n, rtol=0, atol=TOL)
+
+
+@pytest.mark.parametrize("n, m", [(400, 400), (896, 896), (300, 200)])
+def test_scalar_product_high_order(basis, n, m):
+    pol, _ = basis
+    exact = np.pi/2 if n == m else 0
+    assert_allclose(pol.scalar_product(n, m), exact, rtol=0, atol=TOL)

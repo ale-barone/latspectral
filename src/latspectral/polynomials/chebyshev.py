@@ -110,42 +110,27 @@ class ChebPol:
         """
         return self._weight_standard(self.h(x)) * np.abs(self.map.der_h(x))
 
-    def _integrate(self, func):
+    def project(self, n, func, *func_args):
         r"""
-        Integral over [a, b] of func(x) times the weight of the
-        polynomials. With x = h^{-1}(cos(theta)) the weight cancels, so
-        that its divergence at the ends of the interval is harmless:
-        \int_a^b dx w(x) f(x) = \int_0^\pi dtheta f(h^{-1}(cos(theta))).
+        Projection of func on the polynomial of degree n,
+        \int_a^b dx w(x) f(x) \tilde{T}_n(x).
+        It is computed with x = h^{-1}(cos(theta)), where
+        \tilde{T}_n(x) = cos(n*theta) and w(x) |dx| = dtheta: the
+        weight, which diverges at the ends of the interval, cancels.
         """
         def integrand(theta):
-            return func(self.h_inv(np.cos(theta)))
+            return func(self.h_inv(np.cos(theta)), *func_args) * np.cos(n*theta)
 
-        return quad(integrand, 0, np.pi)[0]
+        # The default limit, 50 subdivisions, is too low for the
+        # oscillations of cos(n*theta) at large n.
+        return quad(integrand, 0, np.pi, limit=1000)[0]
 
     def scalar_product(self, n, m):
         r"""
         Scalar product of two polynomials,
         \int_a^b dx w(x) \tilde{T}_n(x) \tilde{T}_m(x).
         """
-        pol_n = self.pol(n)
-        pol_m = self.pol(m)
-
-        def product(x):
-            return pol_n(x)*pol_m(x)
-
-        return self._integrate(product)
-
-    def project(self, n, func, *func_args):
-        r"""
-        Projection of func on the polynomial of degree n,
-        \int_a^b dx w(x) f(x) \tilde{T}_n(x).
-        """
-        pol_n = self.pol(n)
-
-        def integrand(x):
-            return func(x, *func_args)*pol_n(x)
-
-        return self._integrate(integrand)
+        return self.project(n, self.pol(m))
 
 
 class ChebPower:
