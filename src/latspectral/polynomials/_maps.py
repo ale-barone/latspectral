@@ -76,7 +76,7 @@ _MAPS = {
 }
 
 
-def get_map(mapID: str) -> type[Map]:
-    if mapID not in _MAPS:
-        raise ValueError(f"Map '{mapID}' not available. Defined maps are {list(_MAPS)}")
-    return _MAPS[mapID]
+def get_map(map_id: str) -> type[Map]:
+    if map_id not in _MAPS:
+        raise ValueError(f"Map '{map_id}' not available. Defined maps are {list(_MAPS)}")
+    return _MAPS[map_id]

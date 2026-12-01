@@ -11,27 +11,27 @@ X = np.linspace(0.5, 3.0, 26)
 
 def test_coeff_high_order(generating_function):
     # The integrand in theta is the same for all bases: one is enough.
-    pol = ch.ChebyshevPolynomials(0.5, np.inf, "exp")
+    chebpol = ch.ChebyshevPolynomials(0.5, np.inf, "exp")
     n = 400
     r = 0.9
 
-    app = ch.ChebyshevApprox(pol, generating_function(pol, r))
+    app = ch.ChebyshevApprox(chebpol, generating_function(chebpol, r))
     assert_allclose(app.coeff(n), 2*r**np.arange(n+1), rtol=0, atol=TOL)
 
 
 @pytest.mark.parametrize("n", range(6))
 def test_eval_of_polynomial(basis, n):
-    pol, _ = basis
-    func = pol.polynomial(DEGREE)
+    chebpol, _ = basis
+    func = chebpol.polynomial(DEGREE)
 
     # The coefficients of T_3 are 0, except c_3 = 1.
     exact = np.zeros(len(X)) if n < DEGREE else func(X)
-    assert_allclose(ch.ChebyshevApprox(pol, func).eval(n, X), exact, rtol=0, atol=TOL)
+    assert_allclose(ch.ChebyshevApprox(chebpol, func).eval(n, X), exact, rtol=0, atol=TOL)
 
 
 def test_eval_shapes(basis, kernel, kernel_args):
-    pol, _ = basis
-    app = ch.ChebyshevApprox(pol, kernel, *kernel_args)
+    chebpol, _ = basis
+    app = ch.ChebyshevApprox(chebpol, kernel, *kernel_args)
     n = 4
     x = X[:10]
     reference = app.eval(n, x)
@@ -45,20 +45,20 @@ def test_eval_shapes(basis, kernel, kernel_args):
 
 
 def test_eval_outside_interval(basis):
-    pol, _ = basis
-    app = ch.ChebyshevApprox(pol, np.exp)
+    chebpol, _ = basis
+    app = ch.ChebyshevApprox(chebpol, np.exp)
     with pytest.raises(AssertionError):
         app.eval(2, [1.0, 0.4])
-    if np.isfinite(pol.b):
+    if np.isfinite(chebpol.b):
         with pytest.raises(AssertionError):
-            app.eval(2, [1.0, pol.b + 0.1])
+            app.eval(2, [1.0, chebpol.b + 0.1])
 
 
 @pytest.mark.parametrize("n", range(6))
 def test_diff_function(basis, n):
-    pol, _ = basis
-    func = pol.polynomial(DEGREE)
-    app = ch.ChebyshevApprox(pol, func)
+    chebpol, _ = basis
+    func = chebpol.polynomial(DEGREE)
+    app = ch.ChebyshevApprox(chebpol, func)
 
     exact = func(X) if n < DEGREE else np.zeros(len(X))
     assert_allclose(app.diff_function(n, X), exact, rtol=0, atol=TOL)

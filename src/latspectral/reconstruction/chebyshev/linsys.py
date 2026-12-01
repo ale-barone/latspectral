@@ -8,8 +8,8 @@ class ChebyshevLinearSolver:
     """Chebyshev approximation for CJJbar."""
 
     def __init__(self, a, b):
-        self.ChebPol = ch.ChebyshevPolynomials(a, b, 'exp')
-        self.ChebPower = ch.ChebyshevPower(self.ChebPol)
+        self.chebpol = ch.ChebyshevPolynomials(a, b, 'exp')
+        self.chebpower = ch.ChebyshevPower(self.chebpol)
 
     # linear system
     def eval(self, CJJbar):
@@ -21,7 +21,7 @@ class ChebyshevLinearSolver:
             out = np.linalg.lstsq(Amat, Bvec, rcond=None)[0]
             return out
 
-        Amatrix = self.ChebPower.coeff_matrix(N)
+        Amatrix = self.chebpower.coeff_matrix(N)
         Tn_list = linear_system_solver(Amatrix, CJJbar)
         return Tn_list
 
@@ -29,7 +29,7 @@ class ChebyshevLinearSolver:
         T = len(Tn)
         CJJbar_fit = 0.*Tn  # to be compatible with whatever type Tn is
         for t in range(T):
-            coeff = self.ChebPower.coeff(t)
+            coeff = self.chebpower.coeff(t)
             aux = 0
             for i in range(len(coeff)):
                 aux += coeff[i]*Tn[i]
@@ -43,7 +43,7 @@ class ChebyshevLinearSolver:
 
         CJJbar_fit = 0*CJJbar
         for t in range(T):
-            coeff = self.ChebPower.coeff(t)
+            coeff = self.chebpower.coeff(t)
             aux = 0
             for i in range(len(coeff)):
                 aux += coeff[i]*Tn[i]

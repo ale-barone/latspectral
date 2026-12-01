@@ -1,7 +1,6 @@
 import numpy as np
 from scipy.integrate import quad
-from scipy.special import binom
-from scipy.special import eval_chebyt as chebStandard
+from scipy.special import binom, eval_chebyt
 
 from latspectral.polynomials._maps import get_map
 
@@ -9,13 +8,12 @@ from latspectral.polynomials._maps import get_map
 class ChebyshevPolynomials:
     """Generic shifted Chebyshev polynomial in [a, b]."""
 
-    def __init__(self, a: float, b: float, mapID: str):
+    def __init__(self, a: float, b: float, map_id: str):
         assert b > a
         self.a = a
         self.b = b
-        self.mapID = mapID
-        map = get_map(mapID)
-        self.map = map(a, b)
+        self.map_id = map_id
+        self.map = get_map(map_id)(a, b)
         self.h = self.map.h
         self.h_inv = self.map.h_inv
 
@@ -72,7 +70,7 @@ class ChebyshevPolynomials:
 
     def _polynomial_fun(self, n: int, x: float):
         y = self.map.h(x)
-        return chebStandard(n, y)
+        return eval_chebyt(n, y)
 
     def polynomial(self, n: int):
         """Chebyshev polynomial of degree n."""
@@ -136,9 +134,9 @@ class ChebyshevPolynomials:
 class ChebyshevPower:
     """Power representation of a Chebyshev polynomial."""
 
-    def __init__(self, ChebPol):
-        self.ChebPol = ChebPol
-        self.polynomial_list = ChebPol.polynomial_list
+    def __init__(self, chebpol):
+        self.chebpol = chebpol
+        self.polynomial_list = chebpol.polynomial_list
 
     def _power_map(self, Tn, n):
         """
@@ -191,7 +189,7 @@ class ChebyshevPower:
         Same as power_list, with a loop over the powers instead of the
         matrix of coefficients. Kept as a check.
         """
-        A, B = self.ChebPol.map.A, self.ChebPol.map.B
+        A, B = self.chebpol.map.A, self.chebpol.map.B
 
         def power_list_fun(x):
             Tn = self.polynomial_list(n)(x)
@@ -210,7 +208,7 @@ class ChebyshevPower:
         [[a_0^{(0)}, ...], [a_0^{(1)}, ...], ..., [a_0^{(n)}, ...]] of
         a(x)^n = \sum_k a_k^{(n)} \tilde{T}_k(x)
         """
-        A, B = self.ChebPol.map.A, self.ChebPol.map.B
+        A, B = self.chebpol.map.A, self.chebpol.map.B
         D = np.zeros(shape=(n+1, n+1))  # a^i = (h-B)^i/A^i = sum_m D[i,m] h^m
         H = np.zeros(shape=(n+1, n+1))  # h^m = sum_j H[m,j] T_j
         for i in range(n+1):
@@ -233,10 +231,10 @@ class ChebyshevPower:
 
 class ChebyshevApprox:
 
-    def __init__(self, ChebPol, func, *func_args):
-        self.ChebPol = ChebPol
-        self.a = self.ChebPol.a
-        self.b = self.ChebPol.b
+    def __init__(self, chebpol, func, *func_args):
+        self.chebpol = chebpol
+        self.a = self.chebpol.a
+        self.b = self.chebpol.b
 
         def func_internal(x):
             return func(x, *func_args)
@@ -245,7 +243,7 @@ class ChebyshevApprox:
     def coeff(self, n: int):
         """Calculate coefficients of the approximation."""
         projections = [
-            self.ChebPol.project(k, self.func_internal)
+            self.chebpol.project(k, self.func_internal)
             for k in range(n+1)
         ]
         return 2/np.pi * np.array(projections)
@@ -254,7 +252,7 @@ class ChebyshevApprox:
         """Coefficients of the approximation in powers of a(x)."""
         c = self.coeff(n)
         c = np.concatenate([[c[0]/2], c[1:]])
-        tn_mat = self.ChebPol.coeff_matrix(n).T
+        tn_mat = self.chebpol.coeff_matrix(n).T
 
         cbar = np.empty(n+1)
         for k in range(n+1):
@@ -272,7 +270,7 @@ class ChebyshevApprox:
 
         coeff = self.coeff(n)
         coeff = np.concatenate([[coeff[0]/2], coeff[1:]])
-        Tn = self.ChebPol.polynomial_list(n)(x)
+        Tn = self.chebpol.polynomial_list(n)(x)
         return sum(ck*Tk for ck, Tk in zip(coeff, Tn))
 
     def diff_function(self, n: int, x):

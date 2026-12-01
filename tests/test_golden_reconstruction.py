@@ -66,8 +66,8 @@ def Tn_linsys(golden, corr):
 
 @pytest.fixture(scope="module")
 def kernel_coeff(golden, kernel, kernel_args):
-    pol = ch.ChebyshevPolynomials(float(golden["omega0"]), np.inf, "exp")
-    coeff = ch.ChebyshevApprox(pol, kernel, *kernel_args).coeff(int(golden["N"]))
+    chebpol = ch.ChebyshevPolynomials(float(golden["omega0"]), np.inf, "exp")
+    coeff = ch.ChebyshevApprox(chebpol, kernel, *kernel_args).coeff(int(golden["N"]))
     coeff[0] = coeff[0]/2
     return coeff
 

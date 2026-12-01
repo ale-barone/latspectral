@@ -30,9 +30,9 @@ def pascal_matrix(n):
     return c
 
 
-def expansion_matrix(pol, n):
+def expansion_matrix(chebpol, n):
     """Coefficients of h(x)^i = (Aa(x) + B)^i in the powers of a(x)."""
-    A, B = pol.map.A, pol.map.B
+    A, B = chebpol.map.A, chebpol.map.B
     c = np.zeros(shape=(n+1, n+1))
     for i in range(n+1):
         for j in range(i+1):
@@ -40,9 +40,9 @@ def expansion_matrix(pol, n):
     return c
 
 
-def expansion_matrix_pascal(pol, n):
+def expansion_matrix_pascal(chebpol, n):
     """Same as expansion_matrix, from the Pascal matrix."""
-    A, B = pol.map.A, pol.map.B
+    A, B = chebpol.map.A, chebpol.map.B
     Adiag = np.diag(np.array([(A/B)**i for i in range(n+1)]))
     Bdiag = np.diag(np.array([(B)**i for i in range(n+1)]))
     P = pascal_matrix(n)
@@ -55,36 +55,36 @@ def assert_close(result, reference, tol=TOL):
 
 
 def test_expansion_matrix(basis):
-    pol, _ = basis
-    result = expansion_matrix_pascal(pol, DEGREE)
-    assert_close(result, expansion_matrix(pol, DEGREE))
+    chebpol, _ = basis
+    result = expansion_matrix_pascal(chebpol, DEGREE)
+    assert_close(result, expansion_matrix(chebpol, DEGREE))
 
 
 def test_coeff(basis):
-    pol, _ = basis
-    result = pol._coeff_standard_matrix(DEGREE) @ expansion_matrix(pol, DEGREE)
-    assert_close(result, pol.coeff_matrix(DEGREE))
+    chebpol, _ = basis
+    result = chebpol._coeff_standard_matrix(DEGREE) @ expansion_matrix(chebpol, DEGREE)
+    assert_close(result, chebpol.coeff_matrix(DEGREE))
 
 
 def test_coeff_pascal(basis):
-    pol, _ = basis
-    result = pol._coeff_standard_matrix(DEGREE) @ expansion_matrix_pascal(pol, DEGREE)
-    assert_close(result, pol.coeff_matrix(DEGREE))
+    chebpol, _ = basis
+    result = chebpol._coeff_standard_matrix(DEGREE) @ expansion_matrix_pascal(chebpol, DEGREE)
+    assert_close(result, chebpol.coeff_matrix(DEGREE))
 
 
 def test_power_coeff(basis):
-    pol, _ = basis
+    chebpol, _ = basis
     result = (
-        np.linalg.inv(expansion_matrix(pol, DEGREE))
-        @ np.linalg.inv(pol._coeff_standard_matrix(DEGREE))
+        np.linalg.inv(expansion_matrix(chebpol, DEGREE))
+        @ np.linalg.inv(chebpol._coeff_standard_matrix(DEGREE))
     )
-    reference = ch.ChebyshevPower(pol).coeff_matrix(DEGREE)
+    reference = ch.ChebyshevPower(chebpol).coeff_matrix(DEGREE)
     assert_close(result, reference, tol=TOL_POWER)
 
 
-def exact_power_matrix(pol, n):
+def exact_power_matrix(chebpol, n):
     """Inverse of the matrix of the polynomials, in exact arithmetic."""
-    A, B = Fraction(float(pol.map.A)), Fraction(float(pol.map.B))
+    A, B = Fraction(float(chebpol.map.A)), Fraction(float(chebpol.map.B))
 
     # T_{k+1} = 2 h T_k - T_{k-1}, coefficients in the powers of a.
     T = [[Fraction(1)], [B, A]]
@@ -109,16 +109,16 @@ def exact_power_matrix(pol, n):
 
 @pytest.mark.parametrize("n", [1, 8, 15, 20])
 def test_power_matrix_exact(basis, n):
-    pol, _ = basis
-    result = ch.ChebyshevPower(pol).coeff_matrix(n)
-    assert_allclose(result, exact_power_matrix(pol, n), rtol=TOL_EXACT, atol=0)
+    chebpol, _ = basis
+    result = ch.ChebyshevPower(chebpol).coeff_matrix(n)
+    assert_allclose(result, exact_power_matrix(chebpol, n), rtol=TOL_EXACT, atol=0)
 
 
 @pytest.mark.parametrize("n", [1, 8, 15, 20])
 def test_matrices_are_inverses(basis, n):
-    pol, _ = basis
-    C = pol.coeff_matrix(n)
-    P = ch.ChebyshevPower(pol).coeff_matrix(n)
+    chebpol, _ = basis
+    C = chebpol.coeff_matrix(n)
+    P = ch.ChebyshevPower(chebpol).coeff_matrix(n)
 
     # The terms of the products cancel: at n = 20 rounding alone can
     # change C @ P by O(1), so an absolute tolerance would not work.
@@ -128,5 +128,5 @@ def test_matrices_are_inverses(basis, n):
 
 
 def test_power_matrix_degree_zero(basis):
-    pol, _ = basis
-    np.testing.assert_array_equal(ch.ChebyshevPower(pol).coeff_matrix(0), [[1]])
+    chebpol, _ = basis
+    np.testing.assert_array_equal(ch.ChebyshevPower(chebpol).coeff_matrix(0), [[1]])

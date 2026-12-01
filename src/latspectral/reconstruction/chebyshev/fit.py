@@ -23,10 +23,10 @@ def fit_matrix_elements(N: int, CJJbar_dict: dict, omega0, seed=0):
     num_bins = len(CJJbar.bins)
 
     # CHEB POLYNOMIALS
-    ChebPol = ch.ChebyshevPolynomials(omega0, np.inf, 'exp')
-    ChebPower = ch.ChebyshevPower(ChebPol)
+    chebpol = ch.ChebyshevPolynomials(omega0, np.inf, 'exp')
+    chebpower = ch.ChebyshevPower(chebpol)
 
-    coeff = ChebPower.coeff_matrix(N)
+    coeff = chebpower.coeff_matrix(N)
     coeff_tot = block_diag(*num_gammas*[coeff[1:, 1:]])
     Tn0_coeff_tot = np.tile(coeff[1:, 0], num_gammas)
 

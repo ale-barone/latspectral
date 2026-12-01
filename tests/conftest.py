@@ -47,8 +47,8 @@ def basis(request):
 @pytest.fixture(scope="session")
 def generating_function():
     """Function with known coefficients: f = 1 + 2 sum_k r^k T_k."""
-    def make(pol, r):
+    def make(chebpol, r):
         def func(x):
-            return (1 - r**2)/(1 - 2*r*pol.h(x) + r**2)
+            return (1 - r**2)/(1 - 2*r*chebpol.h(x) + r**2)
         return func
     return make
