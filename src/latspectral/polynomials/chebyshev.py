@@ -236,7 +236,6 @@ class ChebApp:
         self.ChebPol = ChebPol
         self.a = self.ChebPol.a
         self.b = self.ChebPol.b
-        self.h_inv = self.ChebPol.h_inv
 
         def func_internal(x):
             return func(x, *func_args)
