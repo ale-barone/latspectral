@@ -7,7 +7,7 @@ from scipy.special import erf
 from latspectral.polynomials import chebyshev as ch
 
 
-def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
+def fit_matrix_elements(N: int, CJJbar_dict: dict, omega0, seed=0):
     gammas_list = list(CJJbar_dict.keys())
     num_gammas = len(gammas_list)
     CJJbar_list = list(CJJbar_dict.values())
@@ -23,8 +23,8 @@ def chebfit(N: int, CJJbar_dict: dict, omega0, seed=0):
     num_bins = len(CJJbar.bins)
 
     # CHEB POLYNOMIALS
-    ChebPol = ch.ChebPol(omega0, np.inf, 'exp')
-    ChebPower = ch.ChebPower(ChebPol)
+    ChebPol = ch.ChebyshevPolynomials(omega0, np.inf, 'exp')
+    ChebPower = ch.ChebyshevPower(ChebPol)
 
     coeff = ChebPower.coeff_matrix(N)
     coeff_tot = block_diag(*num_gammas*[coeff[1:, 1:]])

@@ -11,11 +11,11 @@ X = np.linspace(0.5, 3.0, 26)
 
 def test_coeff_high_order(generating_function):
     # The integrand in theta is the same for all bases: one is enough.
-    pol = ch.ChebPol(0.5, np.inf, "exp")
+    pol = ch.ChebyshevPolynomials(0.5, np.inf, "exp")
     n = 400
     r = 0.9
 
-    app = ch.ChebApp(pol, generating_function(pol, r))
+    app = ch.ChebyshevApprox(pol, generating_function(pol, r))
     assert_allclose(app.coeff(n), 2*r**np.arange(n+1), rtol=0, atol=TOL)
 
 
@@ -26,12 +26,12 @@ def test_eval_of_polynomial(basis, n):
 
     # The coefficients of T_3 are 0, except c_3 = 1.
     exact = np.zeros(len(X)) if n < DEGREE else func(X)
-    assert_allclose(ch.ChebApp(pol, func).eval(n, X), exact, rtol=0, atol=TOL)
+    assert_allclose(ch.ChebyshevApprox(pol, func).eval(n, X), exact, rtol=0, atol=TOL)
 
 
 def test_eval_shapes(basis, kernel, kernel_args):
     pol, _ = basis
-    app = ch.ChebApp(pol, kernel, *kernel_args)
+    app = ch.ChebyshevApprox(pol, kernel, *kernel_args)
     n = 4
     x = X[:10]
     reference = app.eval(n, x)
@@ -46,7 +46,7 @@ def test_eval_shapes(basis, kernel, kernel_args):
 
 def test_eval_outside_interval(basis):
     pol, _ = basis
-    app = ch.ChebApp(pol, np.exp)
+    app = ch.ChebyshevApprox(pol, np.exp)
     with pytest.raises(AssertionError):
         app.eval(2, [1.0, 0.4])
     if np.isfinite(pol.b):
@@ -58,7 +58,7 @@ def test_eval_outside_interval(basis):
 def test_diff_function(basis, n):
     pol, _ = basis
     func = pol.pol(DEGREE)
-    app = ch.ChebApp(pol, func)
+    app = ch.ChebyshevApprox(pol, func)
 
     exact = func(X) if n < DEGREE else np.zeros(len(X))
     assert_allclose(app.diff_function(n, X), exact, rtol=0, atol=TOL)

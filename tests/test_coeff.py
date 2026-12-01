@@ -78,7 +78,7 @@ def test_power_coeff(basis):
         np.linalg.inv(expansion_matrix(pol, DEGREE))
         @ np.linalg.inv(pol._coeff_standard_matrix(DEGREE))
     )
-    reference = ch.ChebPower(pol).coeff_matrix(DEGREE)
+    reference = ch.ChebyshevPower(pol).coeff_matrix(DEGREE)
     assert_close(result, reference, tol=TOL_POWER)
 
 
@@ -110,7 +110,7 @@ def exact_power_matrix(pol, n):
 @pytest.mark.parametrize("n", [1, 8, 15, 20])
 def test_power_matrix_exact(basis, n):
     pol, _ = basis
-    result = ch.ChebPower(pol).coeff_matrix(n)
+    result = ch.ChebyshevPower(pol).coeff_matrix(n)
     assert_allclose(result, exact_power_matrix(pol, n), rtol=TOL_EXACT, atol=0)
 
 
@@ -118,7 +118,7 @@ def test_power_matrix_exact(basis, n):
 def test_matrices_are_inverses(basis, n):
     pol, _ = basis
     C = pol.coeff_matrix(n)
-    P = ch.ChebPower(pol).coeff_matrix(n)
+    P = ch.ChebyshevPower(pol).coeff_matrix(n)
 
     # The terms of the products cancel: at n = 20 rounding alone can
     # change C @ P by O(1), so an absolute tolerance would not work.
@@ -129,4 +129,4 @@ def test_matrices_are_inverses(basis, n):
 
 def test_power_matrix_degree_zero(basis):
     pol, _ = basis
-    np.testing.assert_array_equal(ch.ChebPower(pol).coeff_matrix(0), [[1]])
+    np.testing.assert_array_equal(ch.ChebyshevPower(pol).coeff_matrix(0), [[1]])

@@ -6,7 +6,7 @@ from scipy.special import eval_chebyt as chebStandard
 from latspectral.polynomials._maps import get_map
 
 
-class ChebPol:
+class ChebyshevPolynomials:
     """Generic shifted Chebyshev polynomial in [a, b]."""
 
     def __init__(self, a: float, b: float, mapID: str):
@@ -133,7 +133,7 @@ class ChebPol:
         return self.project(n, self.pol(m))
 
 
-class ChebPower:
+class ChebyshevPower:
     """Power representation of a Chebyshev polynomial."""
 
     def __init__(self, ChebPol):
@@ -144,7 +144,7 @@ class ChebPower:
         """
         Power representation of the Chebyshev polynomial. Given a map
         h(x) = Aa(x) + B, this function returns h(x)^n.
-        It takes the polynomial list from ChebPol
+        It takes the polynomial list from ChebyshevPolynomials
         as a numpy.ndarray Tn = array([T_0, T_1, ..., T_n]).
         NB: The highest degree of the Chebyshev polynomials in 'Tn' is
         n_max = len(Tn)-1. Hence, len(Tn) must be > n.
@@ -162,7 +162,8 @@ class ChebPower:
         """
         Given the map h(x) = Aa(x) + B, this function returns
         the function a(x)^n, computed from the array of Chebyshev
-        polynomials Tn=[T0, T1, ..., Tn] obtained from ChebPol.
+        polynomials Tn=[T0, T1, ..., Tn] obtained from
+        ChebyshevPolynomials.
         """
         def power_fun(x):
             return self.power_list(n)(x)[n]
@@ -230,7 +231,7 @@ class ChebPower:
         return mat[n]
 
 
-class ChebApp:
+class ChebyshevApprox:
 
     def __init__(self, ChebPol, func, *func_args):
         self.ChebPol = ChebPol

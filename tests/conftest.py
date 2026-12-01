@@ -41,7 +41,7 @@ def kernel_args(golden) -> tuple[float, float]:
 def basis(request):
     """Polynomials on [0.5, b] and the base variable of their map."""
     b, map_id, base_variable = BASES[request.param]
-    return ch.ChebPol(0.5, b, map_id), base_variable
+    return ch.ChebyshevPolynomials(0.5, b, map_id), base_variable
 
 
 @pytest.fixture(scope="session")

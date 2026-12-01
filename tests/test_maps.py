@@ -26,11 +26,11 @@ def test_exp_map_infinite_interval():
 @pytest.mark.filterwarnings("ignore:divide by zero:RuntimeWarning")
 def test_extrema_infinite_interval():
     for a in np.arange(1, 400)/100:
-        extrema = ch.ChebPol(a, np.inf, "exp").extrema(10)
+        extrema = ch.ChebyshevPolynomials(a, np.inf, "exp").extrema(10)
         assert np.all(np.isfinite(extrema[:-1]))
         assert extrema[-1] == np.inf
 
 
 def test_lin_map_infinite_interval():
     with pytest.raises(ValueError, match="finite b"):
-        ch.ChebPol(0.5, np.inf, "lin")
+        ch.ChebyshevPolynomials(0.5, np.inf, "lin")

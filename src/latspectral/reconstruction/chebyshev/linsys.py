@@ -4,12 +4,12 @@ from labc import data as dM
 from latspectral.polynomials import chebyshev as ch
 
 
-class ChebLinSys:
+class ChebyshevLinearSolver:
     """Chebyshev approximation for CJJbar."""
 
     def __init__(self, a, b):
-        self.ChebPol = ch.ChebPol(a, b, 'exp')
-        self.ChebPower = ch.ChebPower(self.ChebPol)
+        self.ChebPol = ch.ChebyshevPolynomials(a, b, 'exp')
+        self.ChebPower = ch.ChebyshevPower(self.ChebPol)
 
     # linear system
     def eval(self, CJJbar):

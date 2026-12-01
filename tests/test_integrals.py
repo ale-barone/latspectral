@@ -31,7 +31,7 @@ def test_scalar_product(basis):
 # Far from a, h(x) rounds to -1, where the weight diverges.
 @pytest.mark.parametrize("b", [20.0, 30.0, 60.0])
 def test_scalar_product_large_interval(b):
-    pol = ch.ChebPol(0.5, b, "exp")
+    pol = ch.ChebyshevPolynomials(0.5, b, "exp")
     assert_allclose(scalar_products(pol), np.diag(NORM), rtol=0, atol=TOL)
 
 

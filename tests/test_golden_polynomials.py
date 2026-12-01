@@ -21,7 +21,7 @@ BASES = {
 def make_pol(golden, name):
     finite, map_id = BASES[name]
     b = float(golden["b_finite"]) if finite else np.inf
-    return ch.ChebPol(float(golden["omega0"]), b, map_id)
+    return ch.ChebyshevPolynomials(float(golden["omega0"]), b, map_id)
 
 
 def assert_golden(result, reference):
@@ -54,7 +54,7 @@ def test_polynomials(golden, name):
 
 @pytest.mark.parametrize("name", BASES)
 def test_power_coeff_matrix(golden, name):
-    power = ch.ChebPower(make_pol(golden, name))
+    power = ch.ChebyshevPower(make_pol(golden, name))
     reference = golden[f"{name}_power_coeff_matrix"]
 
     result = power.coeff_matrix(int(golden["degree"]))
@@ -74,7 +74,7 @@ def test_weight(golden, name):
 @pytest.mark.parametrize("name", BASES)
 def test_approximation(golden, kernel, kernel_args, name):
     pol = make_pol(golden, name)
-    app = ch.ChebApp(pol, kernel, *kernel_args)
+    app = ch.ChebyshevApprox(pol, kernel, *kernel_args)
     n = int(golden["degree"])
 
     assert_golden(app.coeff(n), golden[f"{name}_app_coeff"])

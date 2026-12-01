@@ -21,18 +21,18 @@ def assert_close(result, exact):
 def test_power_map(basis, n):
     pol, _ = basis
     Tn = pol.pol_list(DEGREE)(X)
-    assert_close(ch.ChebPower(pol)._power_map(Tn, n), pol.h(X)**n)
+    assert_close(ch.ChebyshevPower(pol)._power_map(Tn, n), pol.h(X)**n)
 
 
 @pytest.mark.parametrize("n", range(DEGREE+1))
 def test_power(basis, n):
     pol, base_variable = basis
-    assert_close(ch.ChebPower(pol).power(n)(X), base_variable(X)**n)
+    assert_close(ch.ChebyshevPower(pol).power(n)(X), base_variable(X)**n)
 
 
 def test_power_list(basis):
     pol, base_variable = basis
-    result = ch.ChebPower(pol).power_list(DEGREE)(X)
+    result = ch.ChebyshevPower(pol).power_list(DEGREE)(X)
     assert len(result) == DEGREE+1
     for n in range(DEGREE+1):
         assert_close(result[n], base_variable(X)**n)
@@ -40,7 +40,7 @@ def test_power_list(basis):
 
 def test_power_of_number(basis):
     pol, _ = basis
-    power_list = ch.ChebPower(pol).power_list(DEGREE)
+    power_list = ch.ChebyshevPower(pol).power_list(DEGREE)
     assert power_list(X[3]).shape == (DEGREE+1,)
     assert_close(power_list(X[3]), power_list(X)[:, 3])
 
@@ -48,7 +48,7 @@ def test_power_of_number(basis):
 def test_power_list_shape(basis):
     pol, _ = basis
     n = 4
-    power_list = ch.ChebPower(pol).power_list(n)
+    power_list = ch.ChebyshevPower(pol).power_list(n)
     x = X[:10]
     reference = power_list(x)
 
@@ -62,14 +62,14 @@ def test_power_list_shape(basis):
 def test_power_list_high_degree(basis):
     pol, base_variable = basis
     n = 20
-    result = ch.ChebPower(pol).power_list(n)(X)
+    result = ch.ChebyshevPower(pol).power_list(n)(X)
     for m in range(n+1):
         assert_close(result[m], base_variable(X)**m)
 
 
 def test_power_list_loop(basis):
     pol, _ = basis
-    power = ch.ChebPower(pol)
+    power = ch.ChebyshevPower(pol)
     result = power.power_list(DEGREE)(X)
     loop = power._power_list_loop(DEGREE)(X)
     for m in range(DEGREE+1):
