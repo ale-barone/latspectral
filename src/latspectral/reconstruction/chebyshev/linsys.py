@@ -1,6 +1,3 @@
-import numpy as np
-from labc import data as dM
-
 from latspectral.polynomials import chebyshev as ch
 
 
@@ -11,19 +8,12 @@ class ChebyshevLinearSolver:
         self.chebpol = ch.ChebyshevPolynomials(a, b, 'exp')
         self.chebpower = ch.ChebyshevPower(self.chebpol)
 
-    # linear system
     def eval(self, CJJbar):
         N = len(CJJbar)-1
-
-        @dM.dataStats_args
-        def linear_system_solver(Amat, Bvec):
-            """Solves linear system Amat@x=Bvec and return x."""
-            out = np.linalg.lstsq(Amat, Bvec, rcond=None)[0]
-            return out
-
-        Amatrix = self.chebpower.coeff_matrix(N)
-        Tn_list = linear_system_solver(Amatrix, CJJbar)
-        return Tn_list
+        # Inverse of chebpower.coeff_matrix(N), the matrix of the system
+        coeff = self.chebpol.coeff_matrix(N)
+        # Time is the last axis of CJJbar: hence the transpose.
+        return CJJbar @ coeff.T
 
     def CJJbar_from_Tn(self, Tn):
         T = len(Tn)
