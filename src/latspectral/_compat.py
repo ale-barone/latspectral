@@ -7,7 +7,8 @@ rows 1, ..., n, as labc stores them. Objects such as DataStats are
 converted outside, for example with labc's decorator:
 
     from labc.data import dataStats_vectorized_args
-    Tn = dataStats_vectorized_args(solver.eval)(corr)
+    eval_datastats = dataStats_vectorized_args(linear_solver.eval)
+    cheb_matrix_elements = eval_datastats(corr)
 
 The decorator converts only positional arguments.
 """

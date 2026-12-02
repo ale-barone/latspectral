@@ -19,51 +19,63 @@ TOL_ROUNDING = 1e-12
 
 
 @pytest.fixture(scope="module")
-def solver():
+def linear_solver():
     return linsys.ChebyshevLinearSolver(0.5, np.inf)
 
 
 @pytest.fixture(scope="module")
-def exact(solver):
+def exact(linear_solver):
     """Correlator at t = 0, ..., N and matrix elements up to T_N."""
     t = np.arange(N+1)
     corr = np.exp(-np.outer(t, ENERGIES)) @ WEIGHTS
-    Tn = solver.chebpol.polynomial_list(N)(ENERGIES) @ WEIGHTS
-    return corr, Tn
+    cheb_matrix_elements = linear_solver.chebpol.polynomial_list(N)(ENERGIES) @ WEIGHTS
+    return corr, cheb_matrix_elements
 
 
-def test_eval(solver, exact):
-    corr, Tn = exact
-    assert_allclose(solver.eval(corr), Tn, rtol=0, atol=TOL)
+def test_eval(linear_solver, exact):
+    corr, cheb_matrix_elements = exact
+    assert_allclose(linear_solver.eval(corr), cheb_matrix_elements, rtol=0, atol=TOL)
 
 
-def test_corr_from_Tn(solver, exact):
-    corr, Tn = exact
-    assert_allclose(solver.CJJbar_from_Tn(Tn), corr, rtol=0, atol=TOL)
+def test_corr_from_cheb_matrix_elements(linear_solver, exact):
+    corr, cheb_matrix_elements = exact
+    assert_allclose(
+        linear_solver.corr_from_cheb_matrix_elements(cheb_matrix_elements),
+        corr,
+        rtol=0,
+        atol=TOL,
+    )
 
 
-def test_check_corr(solver, exact):
-    corr, Tn = exact
-    assert_allclose(solver.check_CJJbar(corr), 0, atol=TOL)
+def test_check_corr(linear_solver, exact):
+    corr, cheb_matrix_elements = exact
+    assert_allclose(linear_solver.check_corr(corr), 0, atol=TOL)
     # Only the matrix elements up to T_4 enter the first five times.
-    assert_allclose(solver.check_CJJbar(corr[:5], Tn), 0, atol=TOL)
+    assert_allclose(
+        linear_solver.check_corr(corr[:5], cheb_matrix_elements),
+        0,
+        atol=TOL,
+    )
 
 
 # With N+1 samples the matrix is square: a product over the wrong axis
 # runs, but gives wrong results.
 @pytest.mark.parametrize("num_samples", [4, N, 20])
-def test_samples(solver, exact, num_samples):
+def test_samples(linear_solver, exact, num_samples):
     corr, _ = exact
     rng = np.random.default_rng(1)
     data = corr * (1 + 0.01*rng.normal(size=(1+num_samples, N+1)))
-    Tn = solver.eval(data)
+    cheb_matrix_elements = linear_solver.eval(data)
 
-    for func, x in (solver.eval, data), (solver.CJJbar_from_Tn, Tn):
+    for func, x in (
+        (linear_solver.eval, data),
+        (linear_solver.corr_from_cheb_matrix_elements, cheb_matrix_elements),
+    ):
         result = func(x)
         assert result.shape == x.shape
         rows = np.array([func(row) for row in x])
         assert_allclose(result, rows, rtol=0, atol=TOL_ROUNDING*np.abs(rows).max())
 
-    result = solver.check_CJJbar(data)
+    result = linear_solver.check_corr(data)
     assert result.shape == data.shape
     assert_allclose(result, 0, atol=TOL)

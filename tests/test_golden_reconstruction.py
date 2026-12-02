@@ -36,8 +36,8 @@ def to_array(x):
     return np.asarray(x)
 
 
-def observable(kernel_coeff, Tn):
-    return np.sum(kernel_coeff*to_array(Tn), axis=-1, keepdims=True)
+def observable(kernel_coeff, cheb_matrix_elements):
+    return np.sum(kernel_coeff*to_array(cheb_matrix_elements), axis=-1, keepdims=True)
 
 
 def assert_golden_linsys(result, reference):
@@ -57,10 +57,15 @@ def corr(golden):
 
 
 @pytest.fixture(scope="module")
-def Tn_fit(golden, corr):
+def cheb_matrix_elements_fit(golden, corr):
     # The fit still needs labc: corr skips the tests without it.
     from latspectral.reconstruction.chebyshev import fit
-    return fit.fit_matrix_elements(int(golden["N"]), corr, float(golden["omega0"]), seed=0)
+    return fit.fit_cheb_matrix_elements(
+        int(golden["N"]),
+        corr,
+        float(golden["omega0"]),
+        seed=0,
+    )
 
 
 @pytest.fixture(scope="module", params=["array", "labc"])
@@ -76,11 +81,11 @@ def data_format(request):
 
 
 @pytest.fixture(scope="module")
-def solver(golden, data_format):
-    cheb = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
+def linear_solver(golden, data_format):
+    linear_solver = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
     return SimpleNamespace(
-        eval=data_format.wrap(cheb.eval),
-        check_corr=data_format.wrap(cheb.check_CJJbar),
+        eval=data_format.wrap(linear_solver.eval),
+        check_corr=data_format.wrap(linear_solver.check_corr),
     )
 
 
@@ -92,8 +97,8 @@ def corr_linsys(golden, data_format):
 
 
 @pytest.fixture(scope="module")
-def Tn_linsys(solver, corr_linsys):
-    return {name: solver.eval(corr_linsys[name]) for name in CHANNELS}
+def cheb_matrix_elements_linsys(linear_solver, corr_linsys):
+    return {name: linear_solver.eval(corr_linsys[name]) for name in CHANNELS}
 
 
 @pytest.fixture(scope="module")
@@ -105,47 +110,52 @@ def kernel_coeff(golden, kernel, kernel_args):
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_linear_system(golden, corr_linsys, Tn_linsys, name):
-    assert type(Tn_linsys[name]) is type(corr_linsys[name])
-    assert_golden_linsys(to_array(Tn_linsys[name]), golden[f"Tn_linsys_{name}"])
+def test_linear_system(golden, corr_linsys, cheb_matrix_elements_linsys, name):
+    assert type(cheb_matrix_elements_linsys[name]) is type(corr_linsys[name])
+    assert_golden_linsys(to_array(cheb_matrix_elements_linsys[name]), golden[f"Tn_linsys_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_fit(golden, Tn_fit, name):
-    assert_golden_fit(to_array(Tn_fit[name]), golden[f"Tn_fit_{name}"])
+def test_fit(golden, cheb_matrix_elements_fit, name):
+    assert_golden_fit(to_array(cheb_matrix_elements_fit[name]), golden[f"Tn_fit_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_corr_from_Tn(golden, Tn_fit, name):
-    cheb = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
-    result = cheb.CJJbar_from_Tn(to_array(Tn_fit[name]))
+def test_corr_from_cheb_matrix_elements(golden, cheb_matrix_elements_fit, name):
+    linear_solver = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
+    result = linear_solver.corr_from_cheb_matrix_elements(
+        to_array(cheb_matrix_elements_fit[name]),
+    )
     assert_golden_fit(result, golden[f"corr_from_Tn_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_observable_fit(golden, kernel_coeff, Tn_fit, name):
-    result = observable(kernel_coeff, Tn_fit[name])
+def test_observable_fit(golden, kernel_coeff, cheb_matrix_elements_fit, name):
+    result = observable(kernel_coeff, cheb_matrix_elements_fit[name])
     assert_golden_fit(result, golden[f"obs_fit_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_observable_linsys(golden, kernel_coeff, Tn_linsys, name):
-    result = observable(kernel_coeff, Tn_linsys[name])
+def test_observable_linsys(golden, kernel_coeff, cheb_matrix_elements_linsys, name):
+    result = observable(kernel_coeff, cheb_matrix_elements_linsys[name])
     assert_golden_linsys(result, golden[f"obs_linsys_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_check_corr(solver, corr_linsys, Tn_linsys, name):
+def test_check_corr(linear_solver, corr_linsys, cheb_matrix_elements_linsys, name):
     data = corr_linsys[name]
 
     # The linear system is solved exactly: no difference from the data.
-    for result in solver.check_corr(data), solver.check_corr(data, Tn_linsys[name]):
+    for result in (
+        linear_solver.check_corr(data),
+        linear_solver.check_corr(data, cheb_matrix_elements_linsys[name]),
+    ):
         assert_allclose(to_array(result), 0, atol=TOL_LINSYS)
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_check_corr_fit(golden, solver, corr_linsys, name):
-    result = solver.check_corr(corr_linsys[name], golden[f"Tn_fit_{name}"])
+def test_check_corr_fit(golden, linear_solver, corr_linsys, name):
+    result = linear_solver.check_corr(corr_linsys[name], golden[f"Tn_fit_{name}"])
 
     # The fit does not reproduce the data: (fit - data)/fit, up to 5e-3.
     # The reference fit was computed with an older power matrix, which

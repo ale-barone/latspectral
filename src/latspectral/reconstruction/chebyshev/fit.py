@@ -7,20 +7,20 @@ from scipy.special import erf
 from latspectral.polynomials import chebyshev as ch
 
 
-def fit_matrix_elements(N: int, CJJbar_dict: dict, omega0, seed=0):
-    gammas_list = list(CJJbar_dict.keys())
+def fit_cheb_matrix_elements(N: int, corr_dict: dict, omega0, seed=0):
+    gammas_list = list(corr_dict.keys())
     num_gammas = len(gammas_list)
-    CJJbar_list = list(CJJbar_dict.values())
-    CJJbar_list = [_CJJbar[1:N+1] for _CJJbar in CJJbar_list]
+    corr_list = list(corr_dict.values())
+    corr_list = [_corr[1:N+1] for _corr in corr_list]
 
-    CJJbar = dM.merge(CJJbar_list)
-    statsType = CJJbar.statsType
+    corr = dM.merge(corr_list)
+    statsType = corr.statsType
 
-    cov = statsType.cov_blocks_diag(*CJJbar_list)
+    cov = statsType.cov_blocks_diag(*corr_list)
     cov_inv = np.linalg.inv(cov)
     cov_inv_sqrt = cholesky(cov_inv)
 
-    num_bins = len(CJJbar.bins)
+    num_bins = len(corr.bins)
 
     # CHEB POLYNOMIALS
     chebpol = ch.ChebyshevPolynomials(omega0, np.inf, 'exp')
@@ -31,8 +31,8 @@ def fit_matrix_elements(N: int, CJJbar_dict: dict, omega0, seed=0):
     Tn0_coeff_tot = np.tile(coeff[1:, 0], num_gammas)
 
     # FIT FUNC
-    def cheb_fit_func(Tn):
-        return np.dot(coeff_tot, Tn) + Tn0_coeff_tot
+    def cheb_fit_func(cheb_matrix_elements):
+        return np.dot(coeff_tot, cheb_matrix_elements) + Tn0_coeff_tot
 
     # PRIOR
     sigma = 1
@@ -54,8 +54,8 @@ def fit_matrix_elements(N: int, CJJbar_dict: dict, omega0, seed=0):
 
     def eval_fit(data, prior):
         def residual(tn):
-            Tn = wrapper(tn)
-            fit_func = cheb_fit_func(Tn)
+            cheb_matrix_elements = wrapper(tn)
+            fit_func = cheb_fit_func(cheb_matrix_elements)
             out = np.append(np.dot(cov_inv_sqrt, fit_func-data), prior(tn))
             return out
 
@@ -63,11 +63,11 @@ def fit_matrix_elements(N: int, CJJbar_dict: dict, omega0, seed=0):
         return wrapper(fit.x)
 
     # MEAN
-    out_mean = eval_fit(CJJbar.mean, make_prior(prior_mean))
+    out_mean = eval_fit(corr.mean, make_prior(prior_mean))
 
     # BINS
     out_bins = np.zeros(shape=(num_bins, N*num_gammas))
-    for idxb, bin in enumerate(CJJbar.bins):
+    for idxb, bin in enumerate(corr.bins):
         prior = make_prior(prior_bins[idxb])
         out_bins[idxb] = eval_fit(bin, prior)
 

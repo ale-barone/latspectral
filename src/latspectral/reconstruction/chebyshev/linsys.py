@@ -4,30 +4,32 @@ from latspectral.polynomials import chebyshev as ch
 
 
 class ChebyshevLinearSolver:
-    """Chebyshev approximation for CJJbar."""
+    """Chebyshev approximation for corr."""
 
     def __init__(self, a, b):
         self.chebpol = ch.ChebyshevPolynomials(a, b, 'exp')
         self.chebpower = ch.ChebyshevPower(self.chebpol)
 
-    def eval(self, CJJbar):
-        N = np.shape(CJJbar)[-1]-1
+    def eval(self, corr):
+        N = np.shape(corr)[-1]-1
         # Inverse of chebpower.coeff_matrix(N), the matrix of the system
         coeff = self.chebpol.coeff_matrix(N)
-        # Time is the last axis of CJJbar: hence the transpose.
-        return CJJbar @ coeff.T
+        # Time is the last axis of corr: hence the transpose.
+        return corr @ coeff.T
 
-    def CJJbar_from_Tn(self, Tn):
-        T = np.shape(Tn)[-1]
+    def corr_from_cheb_matrix_elements(self, cheb_matrix_elements):
+        T = np.shape(cheb_matrix_elements)[-1]
         coeff = self.chebpower.coeff_matrix(T-1)
-        return Tn @ coeff.T
+        return cheb_matrix_elements @ coeff.T
 
-    def check_CJJbar(self, CJJbar, Tn=None):
-        T = np.shape(CJJbar)[-1]
-        if Tn is None:
-            Tn = self.eval(CJJbar)
+    def check_corr(self, corr, cheb_matrix_elements=None):
+        T = np.shape(corr)[-1]
+        if cheb_matrix_elements is None:
+            cheb_matrix_elements = self.eval(corr)
 
         # Times up to T-1 need T_k up to k = T-1 only.
-        fit = self.CJJbar_from_Tn(np.asarray(Tn)[..., :T])
+        fit = self.corr_from_cheb_matrix_elements(
+            np.asarray(cheb_matrix_elements)[..., :T],
+        )
         # Relative difference as in labc's rel_diff
-        return (fit - CJJbar)/fit
+        return (fit - corr)/fit
