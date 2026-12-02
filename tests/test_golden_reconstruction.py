@@ -1,13 +1,11 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
 from latspectral.polynomials import chebyshev as ch
-
-labc_data = pytest.importorskip("labc.data")
-labc_stats = pytest.importorskip("labc.stats")
-
-from latspectral.reconstruction.chebyshev import fit, linsys  # noqa: E402
+from latspectral.reconstruction.chebyshev import linsys
 
 # The linear system is ill conditioned, so the tolerance is relative to
 # the largest entry.
@@ -20,7 +18,9 @@ TOL_FIT = 1e-4
 CHANNELS = ["A", "B"]
 
 
-def to_data_stats(x):
+def to_datastats(x):
+    labc_data = pytest.importorskip("labc.data")
+    labc_stats = pytest.importorskip("labc.stats")
     num_bins = len(x) - 1
     stats_type = labc_stats.StatsType.Boot(
         num_config=num_bins,
@@ -29,11 +29,15 @@ def to_data_stats(x):
     return labc_data.DataStats(x[0], x[1:], stats_type)
 
 
-def stack(x):
-    return np.concatenate([
-        np.reshape(x.mean, (1, -1)),
-        np.reshape(x.bins, (len(x.bins), -1)),
-    ])
+def to_array(x):
+    """DataStats as a (1+n, T) array; arrays unchanged."""
+    if hasattr(x, "bins"):
+        return np.vstack([x.mean, x.bins])
+    return np.asarray(x)
+
+
+def observable(kernel_coeff, Tn):
+    return np.sum(kernel_coeff*to_array(Tn), axis=-1, keepdims=True)
 
 
 def assert_golden_linsys(result, reference):
@@ -49,19 +53,47 @@ def assert_golden_fit(result, reference):
 
 @pytest.fixture(scope="module")
 def corr(golden):
-    return {name: to_data_stats(golden[f"corr_{name}"]) for name in CHANNELS}
+    return {name: to_datastats(golden[f"corr_{name}"]) for name in CHANNELS}
 
 
 @pytest.fixture(scope="module")
 def Tn_fit(golden, corr):
+    # The fit still needs labc: corr skips the tests without it.
+    from latspectral.reconstruction.chebyshev import fit
     return fit.fit_matrix_elements(int(golden["N"]), corr, float(golden["omega0"]), seed=0)
 
 
+@pytest.fixture(scope="module", params=["array", "labc"])
+def data_format(request):
+    """
+    Plain arrays, or labc's DataStats with the solver wrapped by labc's
+    decorator, as labc users call it.
+    """
+    if request.param == "array":
+        return SimpleNamespace(data=np.asarray, wrap=lambda func: func)
+    labc_data = pytest.importorskip("labc.data")
+    return SimpleNamespace(data=to_datastats, wrap=labc_data.dataStats_vectorized_args)
+
+
 @pytest.fixture(scope="module")
-def Tn_linsys(golden, corr):
+def solver(golden, data_format):
     cheb = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
+    return SimpleNamespace(
+        eval=data_format.wrap(cheb.eval),
+        check_corr=data_format.wrap(cheb.check_CJJbar),
+    )
+
+
+@pytest.fixture(scope="module")
+def corr_linsys(golden, data_format):
+    """Correlators up to t = N."""
     N = int(golden["N"])
-    return {name: cheb.eval(corr[name][:N+1]) for name in CHANNELS}
+    return {name: data_format.data(golden[f"corr_{name}"][:, :N+1]) for name in CHANNELS}
+
+
+@pytest.fixture(scope="module")
+def Tn_linsys(solver, corr_linsys):
+    return {name: solver.eval(corr_linsys[name]) for name in CHANNELS}
 
 
 @pytest.fixture(scope="module")
@@ -73,36 +105,52 @@ def kernel_coeff(golden, kernel, kernel_args):
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_linear_system(golden, Tn_linsys, name):
-    assert_golden_linsys(stack(Tn_linsys[name]), golden[f"Tn_linsys_{name}"])
+def test_linear_system(golden, corr_linsys, Tn_linsys, name):
+    assert type(Tn_linsys[name]) is type(corr_linsys[name])
+    assert_golden_linsys(to_array(Tn_linsys[name]), golden[f"Tn_linsys_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
 def test_fit(golden, Tn_fit, name):
-    assert_golden_fit(stack(Tn_fit[name]), golden[f"Tn_fit_{name}"])
+    assert_golden_fit(to_array(Tn_fit[name]), golden[f"Tn_fit_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
 def test_corr_from_Tn(golden, Tn_fit, name):
     cheb = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
-    result = cheb.CJJbar_from_Tn(Tn_fit[name])
-    assert_golden_fit(stack(result), golden[f"corr_from_Tn_{name}"])
+    result = cheb.CJJbar_from_Tn(to_array(Tn_fit[name]))
+    assert_golden_fit(result, golden[f"corr_from_Tn_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_observable(golden, kernel_coeff, Tn_fit, Tn_linsys, name):
-    obs_fit = np.sum(kernel_coeff*Tn_fit[name])
-    obs_linsys = np.sum(kernel_coeff*Tn_linsys[name])
-
-    assert_golden_fit(stack(obs_fit), golden[f"obs_fit_{name}"])
-    assert_golden_linsys(stack(obs_linsys), golden[f"obs_linsys_{name}"])
+def test_observable_fit(golden, kernel_coeff, Tn_fit, name):
+    result = observable(kernel_coeff, Tn_fit[name])
+    assert_golden_fit(result, golden[f"obs_fit_{name}"])
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_check_corr(golden, corr, Tn_linsys, name):
-    cheb = linsys.ChebyshevLinearSolver(float(golden["omega0"]), np.inf)
-    data = corr[name][:int(golden["N"])+1]
+def test_observable_linsys(golden, kernel_coeff, Tn_linsys, name):
+    result = observable(kernel_coeff, Tn_linsys[name])
+    assert_golden_linsys(result, golden[f"obs_linsys_{name}"])
+
+
+@pytest.mark.parametrize("name", CHANNELS)
+def test_check_corr(solver, corr_linsys, Tn_linsys, name):
+    data = corr_linsys[name]
 
     # The linear system is solved exactly: no difference from the data.
-    for result in cheb.check_CJJbar(data), cheb.check_CJJbar(data, Tn_linsys[name]):
-        assert_allclose(stack(result), 0, atol=TOL_LINSYS)
+    for result in solver.check_corr(data), solver.check_corr(data, Tn_linsys[name]):
+        assert_allclose(to_array(result), 0, atol=TOL_LINSYS)
+
+
+@pytest.mark.parametrize("name", CHANNELS)
+def test_check_corr_fit(golden, solver, corr_linsys, name):
+    result = solver.check_corr(corr_linsys[name], golden[f"Tn_fit_{name}"])
+
+    # The fit does not reproduce the data: (fit - data)/fit, up to 5e-3.
+    # The reference fit was computed with an older power matrix, which
+    # differs by up to 2e-13: that is the error of the difference.
+    fit = golden[f"corr_from_Tn_{name}"]
+    data = to_array(corr_linsys[name])
+    assert type(result) is type(corr_linsys[name])
+    assert_allclose(to_array(result), (fit - data)/fit, rtol=0, atol=1e-11)
