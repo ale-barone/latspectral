@@ -5,7 +5,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from latspectral.polynomials import chebyshev as ch
-from latspectral.reconstruction.chebyshev import linsys
+from latspectral.reconstruction.chebyshev import fit, linsys
 
 # The linear system is ill conditioned, so the tolerance is relative to
 # the largest entry.
@@ -36,6 +36,20 @@ def to_array(x):
     return np.asarray(x)
 
 
+def covariance(golden, corr, name):
+    """
+    labc's corr.cov, as labc users pass it. For arrays: the reference
+    block for t = 1, ..., N and the identity elsewhere, which the fit
+    must not use.
+    """
+    if hasattr(corr, "cov"):
+        return corr.cov
+    N = int(golden["N"])
+    cov = np.eye(np.shape(corr)[-1])
+    cov[1:N+1, 1:N+1] = golden[f"cov_{name}"]
+    return cov
+
+
 def observable(kernel_coeff, cheb_matrix_elements):
     return np.sum(kernel_coeff*to_array(cheb_matrix_elements), axis=-1, keepdims=True)
 
@@ -52,27 +66,41 @@ def assert_golden_fit(result, reference):
 
 
 @pytest.fixture(scope="module")
-def corr(golden):
-    return {name: to_datastats(golden[f"corr_{name}"]) for name in CHANNELS}
+def corr(golden, data_format):
+    return {name: data_format.data(golden[f"corr_{name}"]) for name in CHANNELS}
 
 
 @pytest.fixture(scope="module")
-def cheb_matrix_elements_fit(golden, corr):
-    # The fit still needs labc: corr skips the tests without it.
-    from latspectral.reconstruction.chebyshev import fit
-    return fit.fit_cheb_matrix_elements(
-        int(golden["N"]),
-        corr,
-        float(golden["omega0"]),
-        seed=0,
-    )
+def cheb_matrix_elements_fit(golden, data_format, corr):
+    """
+    The fit with the prior draws of the reference fit, which drew them
+    for all channels at once: np.random.normal returns them instead.
+    """
+    fit_cheb_matrix_elements = data_format.wrap(fit.fit_cheb_matrix_elements)
+    out = {}
+    for name in CHANNELS:
+        draws = golden[f"prior_draws_{name}"]
+
+        def stored_draws(size):
+            assert size == draws.shape
+            return draws
+
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setattr(np.random, "normal", stored_draws)
+            out[name] = fit_cheb_matrix_elements(
+                corr[name],
+                covariance(golden, corr[name], name),
+                N=int(golden["N"]),
+                Emin=float(golden["omega0"]),
+            )
+    return out
 
 
 @pytest.fixture(scope="module", params=["array", "labc"])
 def data_format(request):
     """
-    Plain arrays, or labc's DataStats with the solver wrapped by labc's
-    decorator, as labc users call it.
+    Plain arrays, or labc's DataStats with the functions wrapped by
+    labc's decorator, as labc users call them.
     """
     if request.param == "array":
         return SimpleNamespace(data=np.asarray, wrap=lambda func: func)
@@ -116,7 +144,8 @@ def test_linear_system(golden, corr_linsys, cheb_matrix_elements_linsys, name):
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_fit(golden, cheb_matrix_elements_fit, name):
+def test_fit(golden, corr, cheb_matrix_elements_fit, name):
+    assert type(cheb_matrix_elements_fit[name]) is type(corr[name])
     assert_golden_fit(to_array(cheb_matrix_elements_fit[name]), golden[f"Tn_fit_{name}"])
 
 

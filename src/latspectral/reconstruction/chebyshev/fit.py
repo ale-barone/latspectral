@@ -1,44 +1,41 @@
 import numpy as np
-from labc import data as dM
-from scipy.linalg import block_diag, cholesky
+from scipy.linalg import cholesky
 from scipy.optimize import least_squares
 from scipy.special import erf
 
 from latspectral.polynomials import chebyshev as ch
 
 
-def fit_cheb_matrix_elements(N: int, corr_dict: dict, omega0, seed=0):
-    gammas_list = list(corr_dict.keys())
-    num_gammas = len(gammas_list)
-    corr_list = list(corr_dict.values())
-    corr_list = [_corr[1:N+1] for _corr in corr_list]
+def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0):
+    # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
+    corr = np.asarray(corr)
+    if N is None:
+        N = corr.shape[-1] - 1
+    corr_fit = np.atleast_2d(corr)[:, 1:N+1]
 
-    corr = dM.merge(corr_list)
-    statsType = corr.statsType
-
-    cov = statsType.cov_blocks_diag(*corr_list)
+    # cov is (T, T), as labc's corr.cov: the block of t = 1, ..., N.
+    cov = np.asarray(cov)[1:N+1, 1:N+1]
     cov_inv = np.linalg.inv(cov)
     cov_inv_sqrt = cholesky(cov_inv)
 
-    num_bins = len(corr.bins)
+    num_bins = len(corr_fit) - 1
 
     # CHEB POLYNOMIALS
-    chebpol = ch.ChebyshevPolynomials(omega0, np.inf, 'exp')
+    chebpol = ch.ChebyshevPolynomials(Emin, np.inf, 'exp')
     chebpower = ch.ChebyshevPower(chebpol)
 
     coeff = chebpower.coeff_matrix(N)
-    coeff_tot = block_diag(*num_gammas*[coeff[1:, 1:]])
-    Tn0_coeff_tot = np.tile(coeff[1:, 0], num_gammas)
 
     # FIT FUNC
+    # <T_0> = 1: its column of coeff is a constant term.
     def cheb_fit_func(cheb_matrix_elements):
-        return np.dot(coeff_tot, cheb_matrix_elements) + Tn0_coeff_tot
+        return np.dot(coeff[1:, 1:], cheb_matrix_elements) + coeff[1:, 0]
 
     # PRIOR
     sigma = 1
-    prior_mean = np.zeros(N*num_gammas)
+    prior_mean = np.zeros(N)
     np.random.seed(seed)
-    prior_bins = np.random.normal(size=(num_bins, N*num_gammas))
+    prior_bins = np.random.normal(size=(num_bins, N))
 
     def make_prior(mu):
         def prior(tn):
@@ -50,7 +47,7 @@ def fit_cheb_matrix_elements(N: int, corr_dict: dict, omega0, seed=0):
         return erf(x/np.sqrt(2))
 
     # FITTER
-    guess = np.zeros(N*num_gammas)
+    guess = np.zeros(N)
 
     def eval_fit(data, prior):
         def residual(tn):
@@ -63,19 +60,16 @@ def fit_cheb_matrix_elements(N: int, corr_dict: dict, omega0, seed=0):
         return wrapper(fit.x)
 
     # MEAN
-    out_mean = eval_fit(corr.mean, make_prior(prior_mean))
+    out_mean = eval_fit(corr_fit[0], make_prior(prior_mean))
 
     # BINS
-    out_bins = np.zeros(shape=(num_bins, N*num_gammas))
-    for idxb, bin in enumerate(corr.bins):
+    out_bins = np.zeros(shape=(num_bins, N))
+    for idxb, bin in enumerate(corr_fit[1:]):
         prior = make_prior(prior_bins[idxb])
         out_bins[idxb] = eval_fit(bin, prior)
 
-    out = dM.DataStats(out_mean, out_bins, statsType)
-    one = dM.ones(1, statsType)
-    out = {
-        gammas: dM.merge([one, out[i*N:(i*N+N)]])
-        for i, gammas in enumerate(gammas_list)
-    }
+    # <T_0> = 1 in front: (1+n, N+1).
+    out = np.vstack([out_mean, out_bins])
+    out = np.hstack([np.ones((1+num_bins, 1)), out])
 
-    return out
+    return out if corr.ndim == 2 else out[0]
