@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
+from scipy.special import erf, erfinv
 
 from latspectral.polynomials import chebyshev as ch
 from latspectral.reconstruction.chebyshev import fit
@@ -15,6 +16,17 @@ N = 8
 # 4e-11 of the exact matrix elements at N = 8.
 REL_ERR = 1e-10
 TOL = 1e-9
+
+# Relative to the largest entry. Central differences agree with the
+# analytic Jacobian to 5e-10.
+TOL_JACOBIAN = 1e-8
+
+# In units of the statistical error, on the data of resampled(). The
+# fit stops when chi^2 changes by less than 1e-12 of itself; the
+# central value is then 3e-7 from the minimum. scipy's numerical
+# derivatives move the fit by 1e-7 (3-point) and 2e-6 (2-point).
+TOL_MINIMUM = 1e-6
+TOL_NUMERICAL = {"3-point": 1e-6, "2-point": 1e-5}
 
 
 def exact_corr():
@@ -83,3 +95,82 @@ def test_seed(resampled):
     other = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=1)
     assert_array_equal(other[0], result[0])
     assert not np.allclose(other[1:], result[1:])
+
+
+def central_differences(func, x, h=1e-6):
+    """Jacobian of func at x, column by column."""
+    columns = [
+        (func(x + h*step) - func(x - h*step))/(2*h)
+        for step in np.eye(len(x))
+    ]
+    return np.column_stack(columns)
+
+
+def chi2_minimum(corr, cov, cheb_matrix_elements):
+    """
+    Central value at the minimum of chi^2, by Newton's method with the
+    exact Hessian, from cheb_matrix_elements. Written out here, apart
+    from the fit:
+        chi^2 = |L^T (C erf(t/sqrt2) + c_0 - corr)|^2 + |t|^2,
+    with L L^T = cov^-1, c_0 and C the columns of the power matrix
+    for T_0 and T_1, ..., T_N, and the prior centred at 0, width 1.
+    """
+    chebpol = ch.ChebyshevPolynomials(EMIN, np.inf, "exp")
+    coeff = ch.ChebyshevPower(chebpol).coeff_matrix(N)
+    L = np.linalg.cholesky(np.linalg.inv(cov[1:, 1:]))
+    A = L.T @ coeff[1:, 1:]
+    b = L.T @ (coeff[1:, 0] - corr[1:])
+
+    t = np.sqrt(2)*erfinv(cheb_matrix_elements[1:])
+    for _ in range(20):
+        # First and second derivative of erf(t/sqrt2).
+        d1 = np.sqrt(2/np.pi)*np.exp(-t**2/2)
+        d2 = -t*d1
+        r = A @ erf(t/np.sqrt(2)) + b
+        J = A*d1
+        gradient = J.T @ r + t
+        hessian = J.T @ J + np.diag((A.T @ r)*d2) + np.eye(N)
+        t = t - np.linalg.solve(hessian, gradient)
+    return np.append(1, erf(t/np.sqrt(2)))
+
+
+def test_jacobian(resampled, monkeypatch):
+    """The Jacobian the fit gives least_squares, for every sample."""
+    corr, cov = resampled
+    problems = []
+    least_squares = fit.least_squares
+
+    def keep_problem(residual, guess, **kwargs):
+        problems.append((residual, kwargs["jac"]))
+        return least_squares(residual, guess, **kwargs)
+
+    monkeypatch.setattr(fit, "least_squares", keep_problem)
+    fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    assert len(problems) == len(corr)
+
+    rng = np.random.default_rng(2)
+    for residual, jacobian in problems:
+        for tn in (np.zeros(N), rng.normal(size=N)):
+            expected = central_differences(residual, tn)
+            atol = TOL_JACOBIAN*np.abs(expected).max()
+            assert_allclose(jacobian(tn), expected, rtol=0, atol=atol)
+
+
+def test_minimum(resampled):
+    corr, cov = resampled
+    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    err = result[1:].std(axis=0)
+    minimum = chi2_minimum(corr[0], cov, result[0])
+    assert np.all(np.abs(result[0] - minimum) <= TOL_MINIMUM*err)
+
+
+@pytest.mark.parametrize("jac", TOL_NUMERICAL)
+def test_numerical_jacobian(resampled, jac):
+    """scipy's numerical derivatives, selected with jac."""
+    corr, cov = resampled
+    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    numerical = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, jac=jac)
+    err = result[1:].std(axis=0)
+    assert np.all(np.abs(numerical - result) <= TOL_NUMERICAL[jac]*err)
+    # Equal only if jac were ignored.
+    assert not np.array_equal(numerical, result)

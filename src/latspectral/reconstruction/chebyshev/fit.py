@@ -6,7 +6,7 @@ from scipy.special import erf
 from latspectral.polynomials import chebyshev as ch
 
 
-def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0):
+def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0, jac='analytic'):
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
     corr = np.asarray(corr)
     if N is None:
@@ -27,6 +27,8 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0):
     coeff = chebpower.coeff_matrix(N)
 
     # FIT FUNC
+    # corr(t) = sum_k coeff[t, k] <T_k>, k = 0, ..., N, from the power
+    # matrix: e^(-omega t) = sum_k coeff[t, k] T_k(omega).
     # <T_0> = 1: its column of coeff is a constant term.
     def cheb_fit_func(cheb_matrix_elements):
         return np.dot(coeff[1:, 1:], cheb_matrix_elements) + coeff[1:, 0]
@@ -46,17 +48,47 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0):
     def wrapper(x):
         return erf(x/np.sqrt(2))
 
+    def wrapper_derivative(x):
+        return np.sqrt(2/np.pi)*np.exp(-x**2/2)
+
     # FITTER
     guess = np.zeros(N)
 
     def eval_fit(data, prior):
+        # least_squares minimises chi^2 = sum_i residual_i^2 over the N
+        # parameters tn, with <T_k> = erf(tn_k/sqrt2) so that
+        # |<T_k>| <= 1. The 2N residuals are
+        #   data, t = 1, ..., N:    U (corr(t) - data(t)),
+        #   priors, k = 1, ..., N:  (mu_k - tn_k)/sigma,
+        # with corr from cheb_fit_func and U = cov_inv_sqrt, the upper
+        # Cholesky factor of cov^-1: U^T U = cov^-1, so the data add
+        # (corr - data)^T cov^-1 (corr - data) to chi^2. The prior
+        # centre mu is 0 for the central value, a Gaussian draw of
+        # width sigma for each sample.
         def residual(tn):
             cheb_matrix_elements = wrapper(tn)
             fit_func = cheb_fit_func(cheb_matrix_elements)
             out = np.append(np.dot(cov_inv_sqrt, fit_func-data), prior(tn))
             return out
 
-        fit = least_squares(residual, guess, ftol=1e-12, xtol=1e-12, gtol=1e-12)
+        # Jacobian, d residual_i / d tn_k, (2N, N):
+        #   data rows:   U coeff[1:, 1:], column k times the derivative
+        #                of erf(tn_k/sqrt2), sqrt(2/pi) exp(-tn_k^2/2),
+        #   prior rows:  -1/sigma on the diagonal.
+        # least_squares calls it with tn of shape (N,).
+        def jacobian(tn):
+            data_rows = np.dot(cov_inv_sqrt, coeff[1:, 1:]) * wrapper_derivative(tn)
+            return np.vstack([data_rows, -np.eye(N)/sigma])
+
+        # Other values of jac select scipy's numerical derivatives.
+        fit = least_squares(
+            residual,
+            guess,
+            jac=jacobian if jac == 'analytic' else jac,
+            ftol=1e-12,
+            xtol=1e-12,
+            gtol=1e-12,
+        )
         return wrapper(fit.x)
 
     # MEAN

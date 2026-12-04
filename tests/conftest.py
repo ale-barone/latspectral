@@ -6,6 +6,8 @@ from scipy.special import expit
 
 from latspectral.polynomials import chebyshev as ch
 
+# A .npz file is numpy's archive of named arrays, a zip of .npy files.
+# Open it with np.load(path); data.files lists the names.
 REFERENCE = Path(__file__).parent / "data" / "reference_v0.npz"
 
 # Interval end, map and its base variable a(x).
