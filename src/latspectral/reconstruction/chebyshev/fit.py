@@ -1,4 +1,5 @@
 import hashlib
+import warnings
 
 import numpy as np
 from scipy.linalg import cholesky
@@ -13,7 +14,47 @@ def seed_from_string(s: str) -> int:
     return int.from_bytes(hashlib.sha256(s.encode("utf-8")).digest()[:4], "big")
 
 
-def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=None, jac='analytic'):
+def _draw_priors(num_bins, N, *, sigma, seed, resampling):
+    # Centres of the priors of the samples, (num_bins, N). Their width
+    # is such that the error formula of the resampling gives back
+    # sigma: bootstrap takes the spread of the samples, jackknife
+    # multiplies it by sqrt(num_bins - 1).
+    if resampling not in ('bootstrap', 'jackknife'):
+        raise ValueError(
+            f"resampling must be 'bootstrap' or 'jackknife', not {resampling!r}",
+        )
+    if num_bins == 0:
+        return np.empty((0, N))
+    # The jackknife sees erf only near the central value: where the
+    # prior dominates it gives sqrt(2/pi), not the 1/sqrt(3) of the
+    # flat prior on (-1, 1).
+    if resampling == 'jackknife':
+        warnings.warn(
+            "jackknife is linear error propagation and overestimates "
+            "prior-dominated errors; bootstrap is preferred",
+            stacklevel=3,
+        )
+
+    # Without a seed, new draws at every call. Channels fitted with the
+    # same seed get the same draws, which correlates their samples; a
+    # string, e.g. the name of the channel, gives each its own seed.
+    if isinstance(seed, str):
+        seed = seed_from_string(seed)
+    rng = np.random.default_rng(seed)
+    width = sigma if resampling == 'bootstrap' else sigma/np.sqrt(num_bins - 1)
+    return rng.normal(scale=width, size=(num_bins, N))
+
+
+def fit_cheb_matrix_elements(
+    corr,
+    cov,
+    *,
+    N=None,
+    Emin=0,
+    seed=None,
+    resampling='bootstrap',
+    jac='analytic',
+):
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
     corr = np.asarray(corr)
     if N is None:
@@ -43,13 +84,7 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=None, jac='analy
     # PRIOR
     sigma = 1
     prior_mean = np.zeros(N)
-    # Without a seed, new draws at every call. Channels fitted with the
-    # same seed get the same draws, which correlates their samples; a
-    # string, e.g. the name of the channel, gives each its own seed.
-    if isinstance(seed, str):
-        seed = seed_from_string(seed)
-    rng = np.random.default_rng(seed)
-    prior_bins = rng.normal(size=(num_bins, N))
+    prior_bins = _draw_priors(num_bins, N, sigma=sigma, seed=seed, resampling=resampling)
 
     def make_prior(mu):
         def prior(tn):
@@ -58,18 +93,18 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=None, jac='analy
 
     # WRAPPER
     def wrapper(x):
-        return erf(x/np.sqrt(2))
+        return erf(x/(sigma*np.sqrt(2)))
 
-    # d wrapper(tn)/d tn = sqrt(2/pi) exp(-tn^2/2)
+    # d wrapper(tn)/d tn = sqrt(2/pi)/sigma exp(-tn^2/(2 sigma^2))
     def wrapper_derivative(x):
-        return np.sqrt(2/np.pi)*np.exp(-x**2/2)
+        return np.sqrt(2/np.pi)/sigma*np.exp(-x**2/(2*sigma**2))
 
     # FITTER
     guess = np.zeros(N)
 
     def eval_fit(data, prior):
         # least_squares minimises chi^2 = sum_i residual_i^2 over the N
-        # parameters tn, with <T_k> = erf(tn_k/sqrt2) so that
+        # parameters tn, with <T_k> = erf(tn_k/(sigma sqrt2)) so that
         # |<T_k>| <= 1. The 2N residuals are
         #   data, t = 1, ..., N:    U (corr(t) - data(t)),
         #   priors, k = 1, ..., N:  (mu_k - tn_k)/sigma,

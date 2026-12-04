@@ -28,6 +28,14 @@ TOL_JACOBIAN = 1e-8
 TOL_MINIMUM = 1e-6
 TOL_NUMERICAL = {"3-point": 1e-6, "2-point": 1e-5}
 
+# With data of no weight, the error of <T_k> comes from the prior
+# alone: for bootstrap, the standard deviation of the flat prior on
+# (-1, 1); for jackknife, which linearises around the central value
+# <T_k> = 0, the slope of erf(t/sqrt2) there. Statistical: with 1000
+# samples the errors are within 2%.
+PRIOR_ERROR = {"bootstrap": 1/np.sqrt(3), "jackknife": np.sqrt(2/np.pi)}
+TOL_PRIOR_ERROR = 0.05
+
 
 def exact_corr():
     """Correlator at t = 0, ..., N."""
@@ -126,6 +134,78 @@ def test_seed_string(resampled):
     result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed="A")
     seed = fit.seed_from_string("A")
     assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=seed), result)
+
+
+def error(x, resampling):
+    """
+    labc's error of the samples x[1:] around the central value x[0]:
+    sqrt(f mean((x[1:] - x[0])^2)), f = 1 for bootstrap and n - 1 for
+    jackknife with n samples.
+    """
+    num_bins = len(x) - 1
+    prefactor = 1 if resampling == "bootstrap" else num_bins - 1
+    return np.sqrt(prefactor*np.mean((x[1:] - x[0])**2, axis=0))
+
+
+@pytest.mark.filterwarnings("ignore:jackknife is linear")
+def test_draw_priors():
+    num_bins, sigma = 40000, 2
+    draws = {
+        resampling: fit._draw_priors(
+            num_bins,
+            N,
+            sigma=sigma,
+            seed=0,
+            resampling=resampling,
+        )
+        for resampling in ("bootstrap", "jackknife")
+    }
+    assert draws["bootstrap"].shape == draws["jackknife"].shape == (num_bins, N)
+    # The same draws, narrower by sqrt(num_bins - 1) for jackknife,
+    assert_allclose(draws["jackknife"]*np.sqrt(num_bins - 1), draws["bootstrap"], rtol=1e-14)
+    # so that the error formula of either gives back sigma (statistical:
+    # within 0.5% for 40000 draws).
+    for resampling, centres in draws.items():
+        samples = np.vstack([np.zeros(N), centres])
+        assert_allclose(error(samples, resampling), sigma, rtol=0.02)
+
+
+@pytest.mark.filterwarnings("error")
+def test_resampling_input(resampled):
+    corr, cov = resampled
+    # Without samples no draws, also for jackknife: no sqrt(-1), and no
+    # warning, since jackknife changes nothing.
+    central = fit.fit_cheb_matrix_elements(corr[0], cov, Emin=EMIN)
+    jackknife = fit.fit_cheb_matrix_elements(corr[0], cov, Emin=EMIN, resampling="jackknife")
+    assert_array_equal(jackknife, central)
+
+    with pytest.raises(ValueError, match="resampling"):
+        fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, resampling="jacknife")
+
+
+def test_jackknife_warning(resampled):
+    corr, cov = resampled
+    with pytest.warns(UserWarning, match="bootstrap is preferred"):
+        fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, resampling="jackknife")
+
+
+@pytest.mark.filterwarnings("ignore:jackknife is linear")
+@pytest.mark.parametrize("resampling", PRIOR_ERROR)
+def test_prior_error(resampling):
+    # N = 2 to keep 1000 fits fast; the prior is the same for all k.
+    corr = exact_corr()
+    samples = np.tile(corr, (1001, 1))
+    no_weight = np.diag((1e6*corr)**2)
+    result = fit.fit_cheb_matrix_elements(
+        samples,
+        no_weight,
+        N=2,
+        Emin=EMIN,
+        seed=0,
+        resampling=resampling,
+    )
+    assert_allclose(result[0], [1, 0, 0], atol=1e-12)
+    assert_allclose(error(result, resampling)[1:], PRIOR_ERROR[resampling], rtol=TOL_PRIOR_ERROR)
 
 
 def central_differences(func, x, h=1e-6):

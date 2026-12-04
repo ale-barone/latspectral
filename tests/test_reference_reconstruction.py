@@ -74,21 +74,20 @@ def corr(reference, data_format):
 def cheb_matrix_elements_fit(reference, data_format, corr):
     """
     The fit with the prior draws of the reference fit, which drew them
-    for all channels at once: a stand-in for the generator returns
-    them instead.
+    for all channels at once: _draw_priors returns them instead.
     """
     fit_cheb_matrix_elements = data_format.wrap(fit.fit_cheb_matrix_elements)
     out = {}
     for name in CHANNELS:
         draws = reference[f"prior_draws_{name}"]
 
-        def stored_draws(size):
-            assert size == draws.shape
+        def stored_draws(num_bins, N, **kwargs):
+            assert (num_bins, N) == draws.shape
+            assert kwargs["resampling"] == "bootstrap"
             return draws
 
-        generator = SimpleNamespace(normal=stored_draws)
         with pytest.MonkeyPatch.context() as monkeypatch:
-            monkeypatch.setattr(np.random, "default_rng", lambda seed: generator)
+            monkeypatch.setattr(fit, "_draw_priors", stored_draws)
             out[name] = fit_cheb_matrix_elements(
                 corr[name],
                 covariance(reference, corr[name], name),
