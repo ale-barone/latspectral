@@ -6,7 +6,7 @@ from scipy.special import expit
 
 from latspectral.polynomials import chebyshev as ch
 
-GOLDEN = Path(__file__).parent / "data" / "golden_v0.npz"
+GOLDEN = Path(__file__).parent / "data" / "reference_v0.npz"
 
 # Interval end, map and its base variable a(x).
 BASES = {
