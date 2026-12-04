@@ -1,3 +1,5 @@
+import hashlib
+
 import numpy as np
 from scipy.linalg import cholesky
 from scipy.optimize import least_squares
@@ -6,7 +8,12 @@ from scipy.special import erf
 from latspectral.polynomials import chebyshev as ch
 
 
-def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0, jac='analytic'):
+# sha256 rather than hash(), which Python salts anew in every process.
+def seed_from_string(s: str) -> int:
+    return int.from_bytes(hashlib.sha256(s.encode("utf-8")).digest()[:4], "big")
+
+
+def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=None, jac='analytic'):
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
     corr = np.asarray(corr)
     if N is None:
@@ -36,8 +43,13 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0, jac='analytic
     # PRIOR
     sigma = 1
     prior_mean = np.zeros(N)
-    np.random.seed(seed)
-    prior_bins = np.random.normal(size=(num_bins, N))
+    # Without a seed, new draws at every call. Channels fitted with the
+    # same seed get the same draws, which correlates their samples; a
+    # string, e.g. the name of the channel, gives each its own seed.
+    if isinstance(seed, str):
+        seed = seed_from_string(seed)
+    rng = np.random.default_rng(seed)
+    prior_bins = rng.normal(size=(num_bins, N))
 
     def make_prior(mu):
         def prior(tn):
@@ -48,6 +60,7 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0, jac='analytic
     def wrapper(x):
         return erf(x/np.sqrt(2))
 
+    # d wrapper(tn)/d tn = sqrt(2/pi) exp(-tn^2/2)
     def wrapper_derivative(x):
         return np.sqrt(2/np.pi)*np.exp(-x**2/2)
 
@@ -72,8 +85,7 @@ def fit_cheb_matrix_elements(corr, cov, *, N=None, Emin=0, seed=0, jac='analytic
             return out
 
         # Jacobian, d residual_i / d tn_k, (2N, N):
-        #   data rows:   U coeff[1:, 1:], column k times the derivative
-        #                of erf(tn_k/sqrt2), sqrt(2/pi) exp(-tn_k^2/2),
+        #   data rows:   U coeff[1:, 1:] diag(d wrapper(tn)/d tn),
         #   prior rows:  -1/sigma on the diagonal.
         # least_squares calls it with tn of shape (N,).
         def jacobian(tn):

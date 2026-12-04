@@ -70,9 +70,9 @@ def test_samples(resampled):
 
 def test_times(resampled):
     corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
     # N defaults to T-1.
-    assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, N=N, Emin=EMIN), result)
+    assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, N=N, Emin=EMIN, seed=0), result)
 
     # Times after N, and the covariance outside t = 1, ..., N, are not
     # used: nan there would show in the result.
@@ -80,7 +80,7 @@ def test_times(resampled):
     cov_longer = np.full((N+4, N+4), np.nan)
     cov_longer[1:N+1, 1:N+1] = cov[1:, 1:]
     assert_array_equal(
-        fit.fit_cheb_matrix_elements(longer, cov_longer, N=N, Emin=EMIN),
+        fit.fit_cheb_matrix_elements(longer, cov_longer, N=N, Emin=EMIN, seed=0),
         result,
     )
 
@@ -95,6 +95,37 @@ def test_seed(resampled):
     other = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=1)
     assert_array_equal(other[0], result[0])
     assert not np.allclose(other[1:], result[1:])
+
+    # Without a seed, new draws at every call.
+    first = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    second = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    assert_array_equal(first[0], second[0])
+    assert not np.allclose(first[1:], second[1:])
+
+
+def test_global_random_state(resampled):
+    """The fit leaves numpy's global random state alone."""
+    corr, cov = resampled
+    before = np.random.get_state()
+    fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    after = np.random.get_state()
+    assert_array_equal(after[1], before[1])
+    assert after[2:] == before[2:]
+
+
+def test_seed_from_string():
+    # The first 4 bytes of sha256("channel A"): the same in every
+    # process and version of Python.
+    assert fit.seed_from_string("channel A") == 0x84fcf05a
+    assert fit.seed_from_string("channel B") != fit.seed_from_string("channel A")
+
+
+def test_seed_string(resampled):
+    """A string seed goes through seed_from_string."""
+    corr, cov = resampled
+    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed="A")
+    seed = fit.seed_from_string("A")
+    assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=seed), result)
 
 
 def central_differences(func, x, h=1e-6):
@@ -158,7 +189,7 @@ def test_jacobian(resampled, monkeypatch):
 
 def test_minimum(resampled):
     corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
     err = result[1:].std(axis=0)
     minimum = chi2_minimum(corr[0], cov, result[0])
     assert np.all(np.abs(result[0] - minimum) <= TOL_MINIMUM*err)
@@ -168,8 +199,8 @@ def test_minimum(resampled):
 def test_numerical_jacobian(resampled, jac):
     """scipy's numerical derivatives, selected with jac."""
     corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
-    numerical = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, jac=jac)
+    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
+    numerical = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0, jac=jac)
     err = result[1:].std(axis=0)
     assert np.all(np.abs(numerical - result) <= TOL_NUMERICAL[jac]*err)
     # Equal only if jac were ignored.
