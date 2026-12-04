@@ -6,7 +6,7 @@ from scipy.special import expit
 
 from latspectral.polynomials import chebyshev as ch
 
-GOLDEN = Path(__file__).parent / "data" / "reference_v0.npz"
+REFERENCE = Path(__file__).parent / "data" / "reference_v0.npz"
 
 # Interval end, map and its base variable a(x).
 BASES = {
@@ -17,9 +17,9 @@ BASES = {
 
 
 @pytest.fixture(scope="session")
-def golden() -> dict[str, np.ndarray]:
+def reference() -> dict[str, np.ndarray]:
     """Reference results. Resampled quantities are (1+n, T) arrays."""
-    with np.load(GOLDEN) as data:
+    with np.load(REFERENCE) as data:
         return dict(data)
 
 
@@ -32,9 +32,9 @@ def kernel():
 
 
 @pytest.fixture(scope="session")
-def kernel_args(golden) -> tuple[float, float]:
+def kernel_args(reference) -> tuple[float, float]:
     """Cut and width of the kernel."""
-    return float(golden["cut"]), float(golden["sigma"])
+    return float(reference["cut"]), float(reference["sigma"])
 
 
 @pytest.fixture(params=BASES)
