@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 from scipy.special import erf, erfinv
+from scipy.stats import norm
 
 from latspectral.polynomials import chebyshev as ch
 from latspectral.reconstruction.chebyshev import fit
@@ -208,13 +209,26 @@ def test_prior_error(resampling):
     assert_allclose(error(result, resampling)[1:], PRIOR_ERROR[resampling], rtol=TOL_PRIOR_ERROR)
 
 
-def central_differences(func, x, h=1e-6):
-    """Jacobian of func at x, column by column."""
+def central_differences(func, x, *args, h=1e-6):
+    """Jacobian of func(x, *args) in x, column by column."""
     columns = [
-        (func(x + h*step) - func(x - h*step))/(2*h)
+        (func(x + h*step, *args) - func(x - h*step, *args))/(2*h)
         for step in np.eye(len(x))
     ]
     return np.column_stack(columns)
+
+
+@pytest.mark.parametrize("sigma", [1, 2])
+def test_erf_wrapper(sigma):
+    """
+    2 Phi(x/sigma) - 1, Phi the cumulative normal distribution, and its
+    derivative, which acts on each entry of x alone.
+    """
+    x = np.linspace(-3*sigma, 3*sigma, 13)
+    assert_allclose(fit.erf_wrapper(x, sigma), 2*norm.cdf(x/sigma) - 1, rtol=0, atol=1e-15)
+    expected = central_differences(fit.erf_wrapper, x, sigma)
+    atol = TOL_JACOBIAN*np.abs(expected).max()
+    assert_allclose(np.diag(fit.erf_wrapper_derivative(x, sigma)), expected, rtol=0, atol=atol)
 
 
 def chi2_minimum(corr, cov, cheb_matrix_elements):
@@ -252,7 +266,7 @@ def test_jacobian(resampled, monkeypatch):
     least_squares = fit.least_squares
 
     def keep_problem(residual, guess, **kwargs):
-        problems.append((residual, kwargs["jac"]))
+        problems.append((residual, kwargs["jac"], kwargs["args"]))
         return least_squares(residual, guess, **kwargs)
 
     monkeypatch.setattr(fit, "least_squares", keep_problem)
@@ -260,11 +274,11 @@ def test_jacobian(resampled, monkeypatch):
     assert len(problems) == len(corr)
 
     rng = np.random.default_rng(2)
-    for residual, jacobian in problems:
+    for residual, jacobian, args in problems:
         for tn in (np.zeros(N), rng.normal(size=N)):
-            expected = central_differences(residual, tn)
+            expected = central_differences(residual, tn, *args)
             atol = TOL_JACOBIAN*np.abs(expected).max()
-            assert_allclose(jacobian(tn), expected, rtol=0, atol=atol)
+            assert_allclose(jacobian(tn, *args), expected, rtol=0, atol=atol)
 
 
 def test_minimum(resampled):
