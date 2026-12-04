@@ -2,10 +2,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 
 from latspectral.polynomials import chebyshev as ch
-from latspectral.reconstruction.chebyshev import fit, linsys
+from latspectral.reconstruction.chebyshev import fit, linsys, observables
 
 # The linear system is ill conditioned, so the tolerance is relative to
 # the largest entry.
@@ -48,10 +48,6 @@ def covariance(reference, corr, name):
     cov = np.eye(np.shape(corr)[-1])
     cov[1:N+1, 1:N+1] = reference[f"cov_{name}"]
     return cov
-
-
-def observable(kernel_coeff, cheb_matrix_elements):
-    return np.sum(kernel_coeff*to_array(cheb_matrix_elements), axis=-1, keepdims=True)
 
 
 def assert_close_linsys(result, reference):
@@ -131,11 +127,9 @@ def cheb_matrix_elements_linsys(linear_solver, corr_linsys):
 
 
 @pytest.fixture(scope="module")
-def kernel_coeff(reference, kernel, kernel_args):
+def approx(reference, kernel, kernel_args):
     chebpol = ch.ChebyshevPolynomials(float(reference["omega0"]), np.inf, "exp")
-    coeff = ch.ChebyshevApprox(chebpol, kernel, *kernel_args).coeff(int(reference["N"]))
-    coeff[0] = coeff[0]/2
-    return coeff
+    return ch.ChebyshevApprox(chebpol, kernel, *kernel_args)
 
 
 @pytest.mark.parametrize("name", CHANNELS)
@@ -162,16 +156,33 @@ def test_corr_from_cheb_matrix_elements(reference, cheb_matrix_elements_fit, nam
     assert_close_fit(result, reference[f"corr_from_Tn_{name}"])
 
 
+# observable needs no decorator: DataStats are passed as they are. The
+# reference observables keep labc's last axis of length 1; for arrays
+# the result is (1+n,).
 @pytest.mark.parametrize("name", CHANNELS)
-def test_observable_fit(reference, kernel_coeff, cheb_matrix_elements_fit, name):
-    result = observable(kernel_coeff, cheb_matrix_elements_fit[name])
-    assert_close_fit(result, reference[f"obs_fit_{name}"])
+def test_observable_fit(reference, approx, cheb_matrix_elements_fit, name):
+    result = observables.observable(approx, cheb_matrix_elements_fit[name])
+    assert type(result) is type(cheb_matrix_elements_fit[name])
+    expected = reference[f"obs_fit_{name}"]
+    assert_close_fit(to_array(result).reshape(expected.shape), expected)
 
 
 @pytest.mark.parametrize("name", CHANNELS)
-def test_observable_linsys(reference, kernel_coeff, cheb_matrix_elements_linsys, name):
-    result = observable(kernel_coeff, cheb_matrix_elements_linsys[name])
-    assert_close_linsys(result, reference[f"obs_linsys_{name}"])
+def test_observable_linsys(reference, approx, cheb_matrix_elements_linsys, name):
+    result = observables.observable(approx, cheb_matrix_elements_linsys[name])
+    assert type(result) is type(cheb_matrix_elements_linsys[name])
+    expected = reference[f"obs_linsys_{name}"]
+    assert_close_linsys(to_array(result).reshape(expected.shape), expected)
+
+
+@pytest.mark.parametrize("name", CHANNELS)
+def test_observable_wrapped(data_format, approx, cheb_matrix_elements_fit, name):
+    """With labc's decorator, as the other functions, the same."""
+    cheb_matrix_elements = cheb_matrix_elements_fit[name]
+    direct = observables.observable(approx, cheb_matrix_elements)
+    wrapped = data_format.wrap(observables.observable)(approx, cheb_matrix_elements)
+    assert type(wrapped) is type(direct)
+    assert_array_equal(to_array(wrapped), to_array(direct))
 
 
 @pytest.mark.parametrize("name", CHANNELS)
