@@ -11,6 +11,10 @@ class ChebyshevLinearSolver:
         self.chebpower = ch.ChebyshevPower(self.chebpol)
 
     def eval(self, corr):
+        # As in the fit, <T_0> = 1. The solver is linear: a correlator
+        # not normalised would give all <T_k> times corr[0].
+        if not np.all(np.asarray(corr)[..., 0] == 1):
+            raise ValueError("corr must be normalised: corr[..., 0] == 1 in every sample.")
         N = np.shape(corr)[-1]-1
         # Inverse of chebpower.coeff_matrix(N), the matrix of the system
         coeff = self.chebpol.coeff_matrix(N)

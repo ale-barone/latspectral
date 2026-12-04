@@ -58,6 +58,17 @@ def test_check_corr(linear_solver, exact):
     )
 
 
+def test_normalisation(linear_solver, exact):
+    corr, _ = exact
+    with pytest.raises(ValueError, match="normalised"):
+        linear_solver.eval(2*corr)
+    # One sample is enough.
+    data = np.tile(corr, (4, 1))
+    data[2, 0] = 1 + 1e-15
+    with pytest.raises(ValueError, match="normalised"):
+        linear_solver.eval(data)
+
+
 # With N+1 samples the matrix is square: a product over the wrong axis
 # runs, but gives wrong results.
 @pytest.mark.parametrize("num_samples", [4, N, 20])
@@ -65,6 +76,8 @@ def test_samples(linear_solver, exact, num_samples):
     corr, _ = exact
     rng = np.random.default_rng(1)
     data = corr * (1 + 0.01*rng.normal(size=(1+num_samples, N+1)))
+    # Normalised: corr[0] = 1 in every sample.
+    data[:, 0] = 1
     cheb_matrix_elements = linear_solver.eval(data)
 
     for func, x in (

@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import numpy as np
 from scipy.integrate import quad
 from scipy.special import binom, eval_chebyt
@@ -5,11 +7,24 @@ from scipy.special import binom, eval_chebyt
 from latspectral.polynomials._maps import get_map
 
 
+@contextmanager
+def _raise_on_overflow(n):
+    # The coefficients grow exponentially with the degree and overflow
+    # from a few hundred on, depending on the map: to inf, nan, or wrong
+    # finite values, e.g. 0 after dividing by an overflowed power. numpy
+    # raises instead of warning; Python's float powers raise
+    # OverflowError. Underflow is harmless.
+    try:
+        with np.errstate(all='raise', under='ignore'):
+            yield
+    except (FloatingPointError, OverflowError) as err:
+        raise ValueError(f"The coefficients overflow at degree {n}.") from err
+
+
 class ChebyshevPolynomials:
     """Generic shifted Chebyshev polynomial in [a, b]."""
 
     def __init__(self, a: float, b: float, map_id: str):
-        assert b > a
         self.a = a
         self.b = b
         self.map_id = map_id
@@ -54,12 +69,13 @@ class ChebyshevPolynomials:
         x \in [a, b] and the map h(x) = Aa(x) + B.
         """
         A, B = self.map.A, self.map.B
-        tn = self._coeff_standard(n)
+        with _raise_on_overflow(n):
+            tn = self._coeff_standard(n)
 
-        out = np.array([])
-        for k in range(n+1):
-            tk_tilde = A**k * sum(binom(j, k) * tn[j] * B**(j-k) for j in range(k, n+1))
-            out = np.append(out, tk_tilde)
+            out = np.array([])
+            for k in range(n+1):
+                tk_tilde = A**k * sum(binom(j, k) * tn[j] * B**(j-k) for j in range(k, n+1))
+                out = np.append(out, tk_tilde)
         return out
 
     def coeff_matrix(self, n):
@@ -211,13 +227,14 @@ class ChebyshevPower:
         A, B = self.chebpol.map.A, self.chebpol.map.B
         D = np.zeros(shape=(n+1, n+1))  # a^i = (h-B)^i/A^i = sum_m D[i,m] h^m
         H = np.zeros(shape=(n+1, n+1))  # h^m = sum_j H[m,j] T_j
-        for i in range(n+1):
-            for j in range(i+1):
-                D[i, j] = binom(i, j) * (-B)**(i-j) / A**i
-                if (i-j) % 2 == 0:
-                    H[i, j] = 2.0**(1-i) * binom(i, (i-j)/2)
-            H[i, 0] /= 2
-        return D @ H
+        with _raise_on_overflow(n):
+            for i in range(n+1):
+                for j in range(i+1):
+                    D[i, j] = binom(i, j) * (-B)**(i-j) / A**i
+                    if (i-j) % 2 == 0:
+                        H[i, j] = 2.0**(1-i) * binom(i, (i-j)/2)
+                H[i, 0] /= 2
+            return D @ H
 
     def coeff(self, n):
         r"""
@@ -266,7 +283,8 @@ class ChebyshevApprox:
         func at the points x.
         """
         x = np.asarray(x)
-        assert np.all((self.a <= x) & (x <= self.b))
+        if not np.all((self.a <= x) & (x <= self.b)):
+            raise ValueError(f"x must lie in [a, b] = [{self.a}, {self.b}].")
 
         coeff = self.coeff(n)
         coeff = np.concatenate([[coeff[0]/2], coeff[1:]])

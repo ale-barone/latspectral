@@ -47,10 +47,10 @@ def test_eval_shapes(basis, kernel, kernel_args):
 def test_eval_outside_interval(basis):
     chebpol, _ = basis
     app = ch.ChebyshevApprox(chebpol, np.exp)
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="x must lie in"):
         app.eval(2, [1.0, 0.4])
     if np.isfinite(chebpol.b):
-        with pytest.raises(AssertionError):
+        with pytest.raises(ValueError, match="x must lie in"):
             app.eval(2, [1.0, chebpol.b + 0.1])
 
 

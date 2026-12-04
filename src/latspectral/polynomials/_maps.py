@@ -7,6 +7,9 @@ class Map(ABC):
     """Map h: [a, b] -> [-1, 1] in the form h(x) = Aa(x) + B."""
 
     def __init__(self, a, b):
+        # Not b <= a: nan must fail too.
+        if not b > a:
+            raise ValueError(f"The interval needs b > a, got a={a}, b={b}.")
         self.a = a
         self.b = b
 
@@ -48,7 +51,6 @@ class LinMap(Map):
 class ExpMap(Map):
 
     def __init__(self, a, b):
-        assert b > a
         super().__init__(a, b)
         ea, eb = np.exp(-a), np.exp(-b)  # eb = 0 for b = np.inf
         self.A = 2 / (ea - eb)

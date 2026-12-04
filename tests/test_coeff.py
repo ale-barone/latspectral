@@ -21,6 +21,10 @@ TOL_EXACT = 1e-14
 # Entry by entry, relative to the sum of the sizes of the terms.
 TOL_INVERSE = 1e-14
 
+# The coefficients of every basis overflow from n = 325-650, depending
+# on the map and on the matrix.
+N_OVERFLOW = 700
+
 
 def pascal_matrix(n):
     c = np.zeros(shape=(n+1, n+1))
@@ -130,3 +134,19 @@ def test_matrices_are_inverses(basis, n):
 def test_power_matrix_degree_zero(basis):
     chebpol, _ = basis
     np.testing.assert_array_equal(ch.ChebyshevPower(chebpol).coeff_matrix(0), [[1]])
+
+
+def test_overflow(basis):
+    chebpol, _ = basis
+    with pytest.raises(ValueError, match="overflow at degree"):
+        chebpol.coeff(N_OVERFLOW)
+    with pytest.raises(ValueError, match="overflow at degree"):
+        ch.ChebyshevPower(chebpol).coeff_matrix(N_OVERFLOW)
+
+
+def test_overflow_python_float():
+    # On [0, 1], A = 2 is a Python float: 2.0**1024 raises
+    # OverflowError before numpy sees an overflow.
+    power = ch.ChebyshevPower(ch.ChebyshevPolynomials(0, 1, "lin"))
+    with pytest.raises(ValueError, match="overflow at degree 1024"):
+        power.coeff_matrix(1024)

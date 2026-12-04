@@ -184,6 +184,17 @@ def test_resampling_input(resampled):
         fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, resampling="jacknife")
 
 
+def test_normalisation(resampled):
+    corr, cov = resampled
+    with pytest.raises(ValueError, match="normalised"):
+        fit.fit_cheb_matrix_elements(2*corr[0], cov, Emin=EMIN)
+    # One sample is enough.
+    data = corr.copy()
+    data[2, 0] = 1 + 1e-15
+    with pytest.raises(ValueError, match="normalised"):
+        fit.fit_cheb_matrix_elements(data, cov, Emin=EMIN)
+
+
 def test_jackknife_warning(resampled):
     corr, cov = resampled
     with pytest.warns(UserWarning, match="bootstrap is preferred"):

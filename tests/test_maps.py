@@ -31,6 +31,13 @@ def test_extrema_infinite_interval():
         assert extrema[-1] == np.inf
 
 
+@pytest.mark.parametrize("map_id", ["exp", "lin"])
+@pytest.mark.parametrize("a, b", [(1.0, 0.5), (0.5, 0.5), (0.5, np.nan), (np.nan, 1.0)])
+def test_empty_interval(map_id, a, b):
+    with pytest.raises(ValueError, match="b > a"):
+        ch.ChebyshevPolynomials(a, b, map_id)
+
+
 def test_lin_map_infinite_interval():
     with pytest.raises(ValueError, match="finite b"):
         ch.ChebyshevPolynomials(0.5, np.inf, "lin")

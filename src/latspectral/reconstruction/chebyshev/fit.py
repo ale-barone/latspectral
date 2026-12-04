@@ -72,6 +72,10 @@ def fit_cheb_matrix_elements(
 ):
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
     corr = np.asarray(corr)
+    # The fit sets <T_0> = 1: a correlator not normalised would give the
+    # other <T_k> on the wrong scale, without any sign of it.
+    if not np.all(corr[..., 0] == 1):
+        raise ValueError("corr must be normalised: corr[..., 0] == 1 in every sample.")
     if N is None:
         N = corr.shape[-1] - 1
     corr_fit = np.atleast_2d(corr)[:, 1:N+1]
@@ -125,8 +129,8 @@ def fit_cheb_matrix_elements(
     #   data rows:   U coeff[1:, 1:] diag(d erf_wrapper(tn)/d tn),
     #   prior rows:  -1/sigma on the diagonal.
     # least_squares calls it with tn of shape (N,) and the arguments
-    # of residual, which it does not depend on.
-    def jacobian(tn, data, mu):
+    # of residual, data and mu, which it does not depend on.
+    def jacobian(tn, *args):
         data_rows = np.dot(cov_inv_sqrt, coeff[1:, 1:]) * erf_wrapper_derivative(tn, sigma)
         return np.vstack([data_rows, -np.eye(N)/sigma])
 
