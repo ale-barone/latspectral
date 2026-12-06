@@ -1,4 +1,6 @@
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import numpy as np
 from scipy.integrate import quad
@@ -8,7 +10,7 @@ from latspectral.polynomials._maps import get_map
 
 
 @contextmanager
-def _raise_on_overflow(n):
+def _raise_on_overflow(n: int) -> Iterator[None]:
     # The coefficients grow exponentially with the degree and overflow
     # from a few hundred on, depending on the map: to inf, nan, or wrong
     # finite values, e.g. 0 after dividing by an overflowed power. numpy
@@ -24,7 +26,7 @@ def _raise_on_overflow(n):
 class ChebyshevPolynomials:
     """Generic shifted Chebyshev polynomial in [a, b]."""
 
-    def __init__(self, a: float, b: float, map_id: str):
+    def __init__(self, a: float, b: float, map_id: str) -> None:
         self.a = a
         self.b = b
         self.map_id = map_id
@@ -33,7 +35,7 @@ class ChebyshevPolynomials:
         self.h_inv = self.map.h_inv
 
     @staticmethod
-    def _coeff_standard(n):
+    def _coeff_standard(n: int) -> np.ndarray:
         r"""
         Standard Chebyshev polynomial coefficients t_k, s.t.
         T_n(x) = \sum_k t_k x^k, with x \in [-1, 1].
@@ -56,13 +58,13 @@ class ChebyshevPolynomials:
             out = np.append(out, tj)
         return out
 
-    def _coeff_standard_matrix(self, n):
+    def _coeff_standard_matrix(self, n: int) -> np.ndarray:
         return np.array([
             np.append(self._coeff_standard(k), [0 for i in range(n-k)])
             for k in range(n+1)
         ])
 
-    def coeff(self, n):
+    def coeff(self, n: int) -> np.ndarray:
         r"""
         Generic shifted Chebyshev polynomial coefficients \tilde{t}_k,
         s.t. \tilde{T}_n(x) = \sum_k \tilde{t}_k a(x)^k, with
@@ -78,53 +80,54 @@ class ChebyshevPolynomials:
                 out = np.append(out, tk_tilde)
         return out
 
-    def coeff_matrix(self, n):
+    def coeff_matrix(self, n: int) -> np.ndarray:
         return np.array([
             np.append(self.coeff(k), [0 for i in range(n-k)])
             for k in range(n+1)
         ])
 
-    def _polynomial_fun(self, n: int, x: float):
+    def _polynomial_fun(self, n: int, x: float | np.ndarray) -> float | np.ndarray:
         y = self.map.h(x)
         return eval_chebyt(n, y)
 
-    def polynomial(self, n: int):
+    def polynomial(self, n: int) -> Callable[[float | np.ndarray], float | np.ndarray]:
         """Chebyshev polynomial of degree n."""
-        def polynomial_fun(x):
+        def polynomial_fun(x: float | np.ndarray) -> float | np.ndarray:
             return self._polynomial_fun(n, x)
         return polynomial_fun
 
-    def polynomial_list(self, n: int):
+    def polynomial_list(self, n: int) -> Callable[[float | np.ndarray], np.ndarray]:
         """List of Chebyshev polynomials up to degree n."""
-        def polynomial_list_fun(x):
+        def polynomial_list_fun(x: float | np.ndarray) -> np.ndarray:
             return np.array([self._polynomial_fun(k, x) for k in range(n+1)])
         return polynomial_list_fun
 
-    def zeros(self, n: int):
+    def zeros(self, n: int) -> np.ndarray:
         """Zeros of the Chebyshev polynomial of degree n."""
         zeros_standard = np.cos([(k+0.5)*np.pi/n for k in range(n)])
-        out = self.h_inv(zeros_standard)
+        # h_inv of an array is an array; np.asarray says so to mypy.
+        out = np.asarray(self.h_inv(zeros_standard))
         return out
 
-    def extrema(self, n: int):
+    def extrema(self, n: int) -> np.ndarray:
         """Extrema of the Chebyshev polynomial of degree n."""
         extrema_standard = np.cos([k*np.pi/n for k in range(n+1)])
-        out = self.h_inv(extrema_standard)
+        out = np.asarray(self.h_inv(extrema_standard))
         return out
 
     @staticmethod
-    def _weight_standard(y):
+    def _weight_standard(y: float | np.ndarray) -> float | np.ndarray:
         r"""Weight of the standard polynomials, 1/\sqrt{1-y^2}."""
         return 1/np.sqrt(1-y**2)
 
-    def weight(self, x):
+    def weight(self, x: float | np.ndarray) -> float | np.ndarray:
         r"""
         Weight of the scalar product on [a, b],
         w(x) = |h'(x)| / \sqrt{1-h(x)^2}.
         """
         return self._weight_standard(self.h(x)) * np.abs(self.map.der_h(x))
 
-    def project(self, n, func, *func_args):
+    def project(self, n: int, func: Callable[..., float | np.ndarray], *func_args: Any) -> float:
         r"""
         Projection of func on the polynomial of degree n,
         \int_a^b dx w(x) f(x) \tilde{T}_n(x).
@@ -132,14 +135,14 @@ class ChebyshevPolynomials:
         \tilde{T}_n(x) = cos(n*theta) and w(x) |dx| = dtheta: the
         weight, which diverges at the ends of the interval, cancels.
         """
-        def integrand(theta):
+        def integrand(theta: float) -> float:
             return func(self.h_inv(np.cos(theta)), *func_args) * np.cos(n*theta)
 
         # The default limit, 50 subdivisions, is too low for the
         # oscillations of cos(n*theta) at large n.
         return quad(integrand, 0, np.pi, limit=1000)[0]
 
-    def scalar_product(self, n, m):
+    def scalar_product(self, n: int, m: int) -> float:
         r"""
         Scalar product of two polynomials,
         \int_a^b dx w(x) \tilde{T}_n(x) \tilde{T}_m(x).
@@ -150,11 +153,11 @@ class ChebyshevPolynomials:
 class ChebyshevPower:
     """Power representation of a Chebyshev polynomial."""
 
-    def __init__(self, chebpol):
+    def __init__(self, chebpol: ChebyshevPolynomials) -> None:
         self.chebpol = chebpol
         self.polynomial_list = chebpol.polynomial_list
 
-    def _power_map(self, Tn, n):
+    def _power_map(self, Tn: np.ndarray, n: int) -> float | np.ndarray:
         """
         Power representation of the Chebyshev polynomial. Given a map
         h(x) = Aa(x) + B, this function returns h(x)^n.
@@ -172,18 +175,18 @@ class ChebyshevPower:
                     out += 1/2**(-1+n) * binom(n, (n-j)/2) * Tn[j]
         return out
 
-    def power(self, n):
+    def power(self, n: int) -> Callable[[float | np.ndarray], float | np.ndarray]:
         """
         Given the map h(x) = Aa(x) + B, this function returns
         the function a(x)^n, computed from the array of Chebyshev
         polynomials Tn=[T0, T1, ..., Tn] obtained from
         ChebyshevPolynomials.
         """
-        def power_fun(x):
+        def power_fun(x: float | np.ndarray) -> float | np.ndarray:
             return self.power_list(n)(x)[n]
         return power_fun
 
-    def power_list(self, n):
+    def power_list(self, n: int) -> Callable[[float | np.ndarray], np.ndarray]:
         r"""
         Given the map h(x) = Aa(x) + B, this function returns
         the function [a(x)^0, a(x), ..., a(x)^n], computed as
@@ -192,7 +195,7 @@ class ChebyshevPower:
         """
         coeff = self.coeff_matrix(n)
 
-        def power_list_fun(x):
+        def power_list_fun(x: float | np.ndarray) -> np.ndarray:
             Tn = self.polynomial_list(n)(x)
             return np.array([
                 sum(ak*Tk for ak, Tk in zip(row, Tn))
@@ -200,24 +203,24 @@ class ChebyshevPower:
             ])
         return power_list_fun
 
-    def _power_list_loop(self, n):
+    def _power_list_loop(self, n: int) -> Callable[[float | np.ndarray], np.ndarray]:
         """
         Same as power_list, with a loop over the powers instead of the
         matrix of coefficients. Kept as a check.
         """
         A, B = self.chebpol.map.A, self.chebpol.map.B
 
-        def power_list_fun(x):
+        def power_list_fun(x: float | np.ndarray) -> np.ndarray:
             Tn = self.polynomial_list(n)(x)
             # (Aa)^m is h^m minus the lower powers in (Aa+B)^m
-            Aa = []
+            Aa: list[float | np.ndarray] = []
             for m in range(n+1):
                 lower = sum(binom(m, k) * Aa[k] * B**(m-k) for k in range(m))
                 Aa.append(self._power_map(Tn, m) - lower)
             return np.array([Aa[m]/A**m for m in range(n+1)])
         return power_list_fun
 
-    def coeff_matrix(self, n):
+    def coeff_matrix(self, n: int) -> np.ndarray:
         r"""
         Given a map h(x) = Aa(x) + B and its power representation
         a(x), this function computes the matrix of coefficients
@@ -236,7 +239,7 @@ class ChebyshevPower:
                 H[i, 0] /= 2
             return D @ H
 
-    def coeff(self, n):
+    def coeff(self, n: int) -> np.ndarray:
         r"""
         Given a map h(x) = Aa(x) + B and its power representation
         a(x), this function computes the coefficients of
@@ -248,16 +251,21 @@ class ChebyshevPower:
 
 class ChebyshevApprox:
 
-    def __init__(self, chebpol, func, *func_args):
+    def __init__(
+        self,
+        chebpol: ChebyshevPolynomials,
+        func: Callable[..., float | np.ndarray],
+        *func_args: Any,
+    ) -> None:
         self.chebpol = chebpol
         self.a = self.chebpol.a
         self.b = self.chebpol.b
 
-        def func_internal(x):
+        def func_internal(x: float | np.ndarray) -> float | np.ndarray:
             return func(x, *func_args)
         self.func_internal = func_internal
 
-    def coeff(self, n: int):
+    def coeff(self, n: int) -> np.ndarray:
         """Calculate coefficients of the approximation."""
         projections = [
             self.chebpol.project(k, self.func_internal)
@@ -265,7 +273,7 @@ class ChebyshevApprox:
         ]
         return 2/np.pi * np.array(projections)
 
-    def coeff_bar(self, n):
+    def coeff_bar(self, n: int) -> np.ndarray:
         """Coefficients of the approximation in powers of a(x)."""
         c = self.coeff(n)
         c = np.concatenate([[c[0]/2], c[1:]])
@@ -277,7 +285,7 @@ class ChebyshevApprox:
             cbar[k] = sum(c[j]*tk[j] for j in range(k, n+1))
         return cbar
 
-    def eval(self, n: int, x: np.ndarray):
+    def eval(self, n: int, x: float | np.ndarray) -> float | np.ndarray:
         """
         Evaluate the Chebyshev approximation of order n of the function
         func at the points x.
@@ -291,5 +299,5 @@ class ChebyshevApprox:
         Tn = self.chebpol.polynomial_list(n)(x)
         return sum(ck*Tk for ck, Tk in zip(coeff, Tn))
 
-    def diff_function(self, n: int, x):
+    def diff_function(self, n: int, x: float | np.ndarray) -> float | np.ndarray:
         return self.func_internal(x) - self.eval(n, x)

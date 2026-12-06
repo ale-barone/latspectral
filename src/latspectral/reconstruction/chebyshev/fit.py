@@ -14,7 +14,14 @@ def seed_from_string(s: str) -> int:
     return int.from_bytes(hashlib.sha256(s.encode("utf-8")).digest()[:4], "big")
 
 
-def _draw_priors(num_bins, N, *, sigma, seed, resampling):
+def _draw_priors(
+    num_bins: int,
+    N: int,
+    *,
+    sigma: float,
+    seed: int | str | None,
+    resampling: str,
+) -> np.ndarray:
     # Centres of the priors of the samples, (num_bins, N), with a width
     # such that the error formula of the resampling gives back sigma.
     # Bootstrap samples spread as much as the error. Jackknife samples
@@ -51,25 +58,25 @@ def _draw_priors(num_bins, N, *, sigma, seed, resampling):
 # 2 Phi(x/sigma) - 1, with Phi the cumulative normal distribution: it
 # maps the Gaussian prior N(0, sigma^2) on x to the flat prior on
 # (-1, 1).
-def erf_wrapper(x, sigma=1):
+def erf_wrapper(x: np.ndarray, sigma: float = 1) -> np.ndarray:
     return erf(x/(sigma*np.sqrt(2)))
 
 
 # d erf_wrapper(x)/d x = sqrt(2/pi)/sigma exp(-x^2/(2 sigma^2))
-def erf_wrapper_derivative(x, sigma=1):
+def erf_wrapper_derivative(x: np.ndarray, sigma: float = 1) -> np.ndarray:
     return np.sqrt(2/np.pi)/sigma*np.exp(-x**2/(2*sigma**2))
 
 
 def fit_cheb_matrix_elements(
-    corr,
-    cov,
+    corr: np.ndarray,
+    cov: np.ndarray,
     *,
-    N=None,
-    Emin=0,
-    seed=None,
-    resampling='bootstrap',
-    jac='analytic',
-):
+    N: int | None = None,
+    Emin: float = 0,
+    seed: int | str | None = None,
+    resampling: str = 'bootstrap',
+    jac: str = 'analytic',
+) -> np.ndarray:
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
     corr = np.asarray(corr)
     # The fit sets <T_0> = 1: a correlator not normalised would give the
@@ -97,7 +104,7 @@ def fit_cheb_matrix_elements(
     # corr(t) = sum_k coeff[t, k] <T_k>, k = 0, ..., N, from the power
     # matrix: e^(-omega t) = sum_k coeff[t, k] T_k(omega).
     # <T_0> = 1: its column of coeff is a constant term.
-    def cheb_fit_func(cheb_matrix_elements):
+    def cheb_fit_func(cheb_matrix_elements: np.ndarray) -> np.ndarray:
         return np.dot(coeff[1:, 1:], cheb_matrix_elements) + coeff[1:, 0]
 
     # PRIOR
@@ -119,7 +126,7 @@ def fit_cheb_matrix_elements(
     # mu is 0 for the central value and from _draw_priors for each
     # sample; data and mu are the only inputs that change between
     # samples.
-    def residual(tn, data, mu):
+    def residual(tn: np.ndarray, data: np.ndarray, mu: np.ndarray) -> np.ndarray:
         cheb_matrix_elements = erf_wrapper(tn, sigma)
         fit_func = cheb_fit_func(cheb_matrix_elements)
         out = np.append(np.dot(cov_inv_sqrt, fit_func-data), (mu-tn)/sigma)
@@ -130,11 +137,11 @@ def fit_cheb_matrix_elements(
     #   prior rows:  -1/sigma on the diagonal.
     # least_squares calls it with tn of shape (N,) and the arguments
     # of residual, data and mu, which it does not depend on.
-    def jacobian(tn, *args):
+    def jacobian(tn: np.ndarray, *args: np.ndarray) -> np.ndarray:
         data_rows = np.dot(cov_inv_sqrt, coeff[1:, 1:]) * erf_wrapper_derivative(tn, sigma)
         return np.vstack([data_rows, -np.eye(N)/sigma])
 
-    def eval_fit(data, mu):
+    def eval_fit(data: np.ndarray, mu: np.ndarray) -> np.ndarray:
         # Other values of jac select scipy's numerical derivatives.
         fit = least_squares(
             residual,

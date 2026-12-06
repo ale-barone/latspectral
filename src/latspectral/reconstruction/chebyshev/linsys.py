@@ -6,11 +6,11 @@ from latspectral.polynomials import chebyshev as ch
 class ChebyshevLinearSolver:
     """Chebyshev approximation for corr."""
 
-    def __init__(self, a, b):
+    def __init__(self, a: float, b: float) -> None:
         self.chebpol = ch.ChebyshevPolynomials(a, b, 'exp')
         self.chebpower = ch.ChebyshevPower(self.chebpol)
 
-    def eval(self, corr):
+    def eval(self, corr: np.ndarray) -> np.ndarray:
         # As in the fit, <T_0> = 1. The solver is linear: a correlator
         # not normalised would give all <T_k> times corr[0].
         if not np.all(np.asarray(corr)[..., 0] == 1):
@@ -21,12 +21,16 @@ class ChebyshevLinearSolver:
         # Time is the last axis of corr: hence the transpose.
         return corr @ coeff.T
 
-    def corr_from_cheb_matrix_elements(self, cheb_matrix_elements):
+    def corr_from_cheb_matrix_elements(self, cheb_matrix_elements: np.ndarray) -> np.ndarray:
         T = np.shape(cheb_matrix_elements)[-1]
         coeff = self.chebpower.coeff_matrix(T-1)
         return cheb_matrix_elements @ coeff.T
 
-    def check_corr(self, corr, cheb_matrix_elements=None):
+    def check_corr(
+        self,
+        corr: np.ndarray,
+        cheb_matrix_elements: np.ndarray | None = None,
+    ) -> np.ndarray:
         T = np.shape(corr)[-1]
         if cheb_matrix_elements is None:
             cheb_matrix_elements = self.eval(corr)

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import numpy as np
 
 from latspectral.kernels._checks import pick_smearing
@@ -19,7 +21,12 @@ from latspectral.kernels.heaviside import (
 # ends: theta(0) = 1 on either side of the middle.
 
 
-def _smeared_box(step, x, sigma, cuts):
+def _smeared_box(
+    step: Callable[[float | np.ndarray, float], float | np.ndarray],
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+) -> float | np.ndarray:
     low, high = cuts
     # Not low >= high: nan must fail too.
     if not low < high:
@@ -39,23 +46,43 @@ def _smeared_box(step, x, sigma, cuts):
     return np.where(x < middle, left, right)[()]
 
 
-def window_smeared_logistic(x, sigma, cuts):
+def window_smeared_logistic(
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+) -> float | np.ndarray:
     return _smeared_box(heaviside_smeared_logistic, x, sigma, cuts)
 
 
-def window_smeared_gaussian(x, sigma, cuts):
+def window_smeared_gaussian(
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+) -> float | np.ndarray:
     return _smeared_box(heaviside_smeared_gaussian, x, sigma, cuts)
 
 
-def window_smeared_cauchy0(x, sigma, cuts):
+def window_smeared_cauchy0(
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+) -> float | np.ndarray:
     return _smeared_box(heaviside_smeared_cauchy0, x, sigma, cuts)
 
 
-def window_smeared_cauchy1(x, sigma, cuts):
+def window_smeared_cauchy1(
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+) -> float | np.ndarray:
     return _smeared_box(heaviside_smeared_cauchy1, x, sigma, cuts)
 
 
-def window_smeared_cauchy2(x, sigma, cuts):
+def window_smeared_cauchy2(
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+) -> float | np.ndarray:
     return _smeared_box(heaviside_smeared_cauchy2, x, sigma, cuts)
 
 
@@ -70,5 +97,11 @@ _SMEARED = {
 
 # window_smeared_X for smearing = 'X'. Keyword only and without a
 # default, so that every call names its scheme.
-def window_smeared(x, sigma, cuts, *, smearing):
+def window_smeared(
+    x: float | np.ndarray,
+    sigma: float,
+    cuts: tuple[float, float],
+    *,
+    smearing: str,
+) -> float | np.ndarray:
     return pick_smearing(_SMEARED, smearing)(x, sigma, cuts)

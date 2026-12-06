@@ -17,7 +17,7 @@ from latspectral.kernels._checks import check_sigma, pick_smearing
 
 
 # theta(x - center), with theta(0) = 1 as in the original step_unit.
-def heaviside(x, center=0):
+def heaviside(x: float | np.ndarray, center: float = 0) -> float | np.ndarray:
     return np.heaviside(x - center, 1.0)
 
 
@@ -25,7 +25,11 @@ def heaviside(x, center=0):
 # "sigmoid", although every smeared step is one. sigma is the scale of
 # the logistic distribution; its standard deviation is pi sigma/sqrt(3).
 # (1 + tanh(k x))/2 is heaviside_smeared_logistic(x, 1/(2k)).
-def heaviside_smeared_logistic(x, sigma, center=0):
+def heaviside_smeared_logistic(
+    x: float | np.ndarray,
+    sigma: float,
+    center: float = 0,
+) -> float | np.ndarray:
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
         return heaviside(x, center)
@@ -34,7 +38,11 @@ def heaviside_smeared_logistic(x, sigma, center=0):
 
 # (1 + erf((x - center)/(sigma sqrt(2))))/2, the normal distribution of
 # standard deviation sigma.
-def heaviside_smeared_gaussian(x, sigma, center=0):
+def heaviside_smeared_gaussian(
+    x: float | np.ndarray,
+    sigma: float,
+    center: float = 0,
+) -> float | np.ndarray:
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
         return heaviside(x, center)
@@ -44,7 +52,11 @@ def heaviside_smeared_gaussian(x, sigma, center=0):
 # The Cauchy distribution, 1/2 + arctan((x - center)/sigma)/pi. As
 # written, the tail x -> -inf would subtract two numbers close to 1/2;
 # arctan2 gives the same function without it.
-def heaviside_smeared_cauchy0(x, sigma, center=0):
+def heaviside_smeared_cauchy0(
+    x: float | np.ndarray,
+    sigma: float,
+    center: float = 0,
+) -> float | np.ndarray:
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
         return heaviside(x, center)
@@ -58,18 +70,26 @@ def heaviside_smeared_cauchy0(x, sigma, center=0):
 # t = sqrt(nu) u. As written, the tail x -> -inf would subtract two
 # numbers close to 1/2; stdtr does not. Not for cauchy0, nu = 1: there
 # stdtr is off by up to 2e-9 near 0 (scipy 1.17).
-def _student_t(nu, x, sigma, center):
+def _student_t(nu: int, x: float | np.ndarray, sigma: float, center: float) -> float | np.ndarray:
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
         return heaviside(x, center)
     return stdtr(nu, np.sqrt(nu)*(x - center)/sigma)
 
 
-def heaviside_smeared_cauchy1(x, sigma, center=0):
+def heaviside_smeared_cauchy1(
+    x: float | np.ndarray,
+    sigma: float,
+    center: float = 0,
+) -> float | np.ndarray:
     return _student_t(3, x, sigma, center)
 
 
-def heaviside_smeared_cauchy2(x, sigma, center=0):
+def heaviside_smeared_cauchy2(
+    x: float | np.ndarray,
+    sigma: float,
+    center: float = 0,
+) -> float | np.ndarray:
     return _student_t(5, x, sigma, center)
 
 
@@ -84,5 +104,11 @@ _SMEARED = {
 
 # heaviside_smeared_X for smearing = 'X'. Keyword only and without a
 # default, so that every call names its scheme.
-def heaviside_smeared(x, sigma, center=0, *, smearing):
+def heaviside_smeared(
+    x: float | np.ndarray,
+    sigma: float,
+    center: float = 0,
+    *,
+    smearing: str,
+) -> float | np.ndarray:
     return pick_smearing(_SMEARED, smearing)(x, sigma, center)

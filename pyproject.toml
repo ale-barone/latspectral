@@ -23,6 +23,7 @@ test = [
 ]
 dev = [
     "latspectral[test]",
+    "mypy",
     "ruff",
 ]
 
@@ -37,3 +38,14 @@ select = ["E", "W", "F"]
 
 [tool.ruff.lint.pycodestyle]
 max-doc-length = 72
+
+[tool.mypy]
+files = ["src"]
+# Every function has hints; mypy checks their bodies too.
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
+# scipy ships no type hints: its functions count as untyped.
+[[tool.mypy.overrides]]
+module = ["scipy.*"]
+ignore_missing_imports = true
