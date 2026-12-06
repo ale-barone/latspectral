@@ -265,13 +265,19 @@ class ChebyshevApprox:
             return func(x, *func_args)
         self.func_internal = func_internal
 
+        # c_0, c_1, ... computed so far. Each c_k is its own integral,
+        # so a higher order only adds to them, and they are the same
+        # bit for bit as computed anew.
+        self._coeff: list[float] = []
+
     def coeff(self, n: int) -> np.ndarray:
         """Calculate coefficients of the approximation."""
-        projections = [
-            self.chebpol.project(k, self.func_internal)
-            for k in range(n+1)
-        ]
-        return 2/np.pi * np.array(projections)
+        # Only the c_k not computed yet: observables for several
+        # channels or orders cost no new integrals.
+        for k in range(len(self._coeff), n+1):
+            self._coeff.append(2/np.pi * self.chebpol.project(k, self.func_internal))
+        # A new array, so that changing it does not change the cache.
+        return np.array(self._coeff[:n+1])
 
     def coeff_bar(self, n: int) -> np.ndarray:
         """Coefficients of the approximation in powers of a(x)."""

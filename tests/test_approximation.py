@@ -1,12 +1,15 @@
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 
 from latspectral.polynomials import chebyshev as ch
 
 DEGREE = 3
 TOL = 1e-12
 X = np.linspace(0.5, 3.0, 26)
+
+# Orders asked one after the other: up and down, with a repeat.
+ORDERS = [5, 2, 9, 9, 0, 12, 7]
 
 
 def test_coeff_high_order(generating_function):
@@ -63,3 +66,54 @@ def test_diff_function(basis, n):
     exact = func(X) if n < DEGREE else np.zeros(len(X))
     assert_allclose(app.diff_function(n, X), exact, rtol=0, atol=TOL)
     assert_allclose(app.diff_function(n, X[3]), exact[3], rtol=0, atol=TOL)
+
+
+def count_projections(chebpol, monkeypatch):
+    """The orders k of the calls to chebpol.project, as they come."""
+    calls = []
+    project = chebpol.project
+
+    def counted(k, *args):
+        calls.append(k)
+        return project(k, *args)
+    monkeypatch.setattr(chebpol, "project", counted)
+    return calls
+
+
+def test_coeff_cache(basis, kernel, kernel_args):
+    """
+    The coefficients are those computed anew, bit for bit, whatever
+    the orders asked before.
+    """
+    chebpol, _ = basis
+    app = ch.ChebyshevApprox(chebpol, kernel, *kernel_args)
+    for n in ORDERS:
+        expected = ch.ChebyshevApprox(chebpol, kernel, *kernel_args).coeff(n)
+        assert_array_equal(app.coeff(n), expected)
+
+
+def test_coeff_integrals(basis, kernel, kernel_args, monkeypatch):
+    """Each c_k is integrated once, also for eval and the others."""
+    chebpol, _ = basis
+    calls = count_projections(chebpol, monkeypatch)
+    app = ch.ChebyshevApprox(chebpol, kernel, *kernel_args)
+    for n in ORDERS:
+        app.coeff(n)
+    n_max = max(ORDERS)
+    assert sorted(calls) == list(range(n_max + 1))
+
+    app.eval(n_max, X[:3])
+    app.coeff_bar(n_max)
+    app.diff_function(n_max, X[:3])
+    assert len(calls) == n_max + 1
+
+
+def test_coeff_copy(basis, kernel, kernel_args):
+    """Changing the result does not change the cache."""
+    chebpol, _ = basis
+    app = ch.ChebyshevApprox(chebpol, kernel, *kernel_args)
+    result = app.coeff(4)
+    expected = result.copy()
+    result[0] /= 2
+    assert_array_equal(app.coeff(4), expected)
+    assert_array_equal(app.coeff(2), expected[:3])
