@@ -8,7 +8,7 @@ converted outside, for example with labc's decorator:
 
     from labc.data import dataStats_vectorized_args
     eval_datastats = dataStats_vectorized_args(linear_solver.eval)
-    cheb_matrix_elements = eval_datastats(corr)
+    cheb_matrix_elements = eval_datastats(correlator)
 
 The decorator converts only positional arguments.
 """

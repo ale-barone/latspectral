@@ -133,7 +133,7 @@ def erf_wrapper_derivative(x: np.ndarray, sigma: float = 1) -> np.ndarray:
 
 
 def fit_cheb_matrix_elements(
-    corr: np.ndarray,
+    correlator: np.ndarray,
     cov: np.ndarray,
     *,
     N: int | None = None,
@@ -174,15 +174,15 @@ def fit_cheb_matrix_elements(
 
     Parameters
     ----------
-    corr : np.ndarray
+    correlator : np.ndarray
         Correlator at :math:`t = 0, 1, \dots, T - 1`, of shape ``(T,)``,
         or ``(1+n, T)`` with the central value in row 0 and ``n``
         bootstrap or jackknife samples below. Normalised:
-        ``corr[..., 0] == 1`` in every row.
+        ``correlator[..., 0] == 1`` in every row.
     cov : np.ndarray
-        Covariance of ``corr``, of shape ``(T, T)``, as labc's
-        ``corr.cov``. Only the block of :math:`t = 1, \dots, N` is used,
-        the same for every row; it must be positive definite.
+        Covariance of ``correlator``, of shape ``(T, T)``, as labc's
+        ``DataStats.cov``. Only the block of :math:`t = 1, \dots, N` is
+        used, the same for every row; it must be positive definite.
     N : int, optional
         Highest degree fitted, at most ``T - 1``. Default ``T - 1``.
     Emin : float, optional
@@ -195,7 +195,8 @@ def fit_cheb_matrix_elements(
         centres at every call.
     resampling : str, optional
         ``'bootstrap'`` (default) or ``'jackknife'``, the resampling of
-        the samples in ``corr``. It sets the width of the prior centres.
+        the samples in ``correlator``. It sets the width of the prior
+        centres.
     jac : str, optional
         ``'analytic'`` (default) for the exact Jacobian, or a
         finite-difference scheme of
@@ -207,15 +208,16 @@ def fit_cheb_matrix_elements(
     np.ndarray
         :math:`\langle \tilde{T}_0 \rangle = 1, \langle \tilde{T}_1
         \rangle, \dots, \langle \tilde{T}_N \rangle`: of shape
-        ``(N+1,)`` for ``corr`` of shape ``(T,)``, ``(1+n, N+1)`` for
-        ``(1+n, T)``, each row fitted to the same row of ``corr``.
+        ``(N+1,)`` for ``correlator`` of shape ``(T,)``, ``(1+n, N+1)``
+        for ``(1+n, T)``, each row fitted to the same row of
+        ``correlator``.
 
     Raises
     ------
     ValueError
-        If ``corr`` is not normalised, ``resampling`` is unknown, or the
-        coefficients :math:`a_k^{(t)}` overflow (for ``N`` of several
-        hundred).
+        If ``correlator`` is not normalised, ``resampling`` is unknown,
+        or the coefficients :math:`a_k^{(t)}` overflow (for ``N`` of
+        several hundred).
 
     Warns
     -----
@@ -245,21 +247,22 @@ def fit_cheb_matrix_elements(
     tolerances ``ftol``, ``xtol`` and ``gtol`` of 1e-12.
     """
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
-    corr = np.asarray(corr)
+    correlator = np.asarray(correlator)
     # The fit sets <T_0> = 1: a correlator not normalised would give the
     # other <T_k> on the wrong scale, without any sign of it.
-    if not np.all(corr[..., 0] == 1):
-        raise ValueError("corr must be normalised: corr[..., 0] == 1 in every sample.")
+    if not np.all(correlator[..., 0] == 1):
+        raise ValueError("correlator must be normalised: correlator[..., 0] == 1 in every sample.")
     if N is None:
-        N = corr.shape[-1] - 1
-    corr_fit = np.atleast_2d(corr)[:, 1:N+1]
+        N = correlator.shape[-1] - 1
+    correlator_fit = np.atleast_2d(correlator)[:, 1:N+1]
 
-    # cov is (T, T), as labc's corr.cov: the block of t = 1, ..., N.
+    # cov is (T, T), as labc's DataStats.cov: the block of
+    # t = 1, ..., N.
     cov = np.asarray(cov)[1:N+1, 1:N+1]
     cov_inv = np.linalg.inv(cov)
     cov_inv_sqrt = cholesky(cov_inv)
 
-    num_bins = len(corr_fit) - 1
+    num_bins = len(correlator_fit) - 1
 
     # CHEB POLYNOMIALS
     chebpol = ch.ChebyshevPolynomials(Emin, np.inf, 'exp')
@@ -268,8 +271,8 @@ def fit_cheb_matrix_elements(
     coeff = chebpower.coeff_matrix(N)
 
     # FIT FUNC
-    # corr(t) = sum_k coeff[t, k] <T_k>, k = 0, ..., N, from the power
-    # matrix: e^(-omega t) = sum_k coeff[t, k] T_k(omega).
+    # correlator(t) = sum_k coeff[t, k] <T_k>, k = 0, ..., N, from the
+    # power matrix: e^(-omega t) = sum_k coeff[t, k] T_k(omega).
     # <T_0> = 1: its column of coeff is a constant term.
     def cheb_fit_func(cheb_matrix_elements: np.ndarray) -> np.ndarray:
         return np.dot(coeff[1:, 1:], cheb_matrix_elements) + coeff[1:, 0]
@@ -285,14 +288,14 @@ def fit_cheb_matrix_elements(
     # least_squares minimises chi^2 = sum_i residual_i^2 over the N
     # parameters tn, with <T_k> = erf_wrapper(tn_k) so that
     # |<T_k>| <= 1. The 2N residuals are
-    #   data, t = 1, ..., N:    U (corr(t) - data(t)),
+    #   data, t = 1, ..., N:    U (correlator(t) - data(t)),
     #   priors, k = 1, ..., N:  (mu_k - tn_k)/sigma,
-    # with corr from cheb_fit_func and U = cov_inv_sqrt, the upper
+    # with correlator from cheb_fit_func and U = cov_inv_sqrt, the upper
     # Cholesky factor of cov^-1: U^T U = cov^-1, so the data add
-    # (corr - data)^T cov^-1 (corr - data) to chi^2. The prior centre
-    # mu is 0 for the central value and from _draw_priors for each
-    # sample; data and mu are the only inputs that change between
-    # samples.
+    # (correlator - data)^T cov^-1 (correlator - data) to chi^2. The
+    # prior centre mu is 0 for the central value and from _draw_priors
+    # for each sample; data and mu are the only inputs that change
+    # between samples.
     def residual(tn: np.ndarray, data: np.ndarray, mu: np.ndarray) -> np.ndarray:
         cheb_matrix_elements = erf_wrapper(tn, sigma)
         fit_func = cheb_fit_func(cheb_matrix_elements)
@@ -322,15 +325,15 @@ def fit_cheb_matrix_elements(
         return erf_wrapper(fit.x, sigma)
 
     # MEAN
-    out_mean = eval_fit(corr_fit[0], prior_mean)
+    out_mean = eval_fit(correlator_fit[0], prior_mean)
 
     # BINS
     out_bins = np.zeros(shape=(num_bins, N))
-    for idxb, bin in enumerate(corr_fit[1:]):
+    for idxb, bin in enumerate(correlator_fit[1:]):
         out_bins[idxb] = eval_fit(bin, prior_bins[idxb])
 
     # <T_0> = 1 in front: (1+n, N+1).
     out = np.vstack([out_mean, out_bins])
     out = np.hstack([np.ones((1+num_bins, 1)), out])
 
-    return out if corr.ndim == 2 else out[0]
+    return out if correlator.ndim == 2 else out[0]

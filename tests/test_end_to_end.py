@@ -40,13 +40,13 @@ KERNELS = {
 }
 
 
-def linear_solver(corr):
-    return ChebyshevLinearSolver(EMIN, np.inf).eval(corr)
+def linear_solver(correlator):
+    return ChebyshevLinearSolver(EMIN, np.inf).eval(correlator)
 
 
-def fit(corr):
-    cov = np.diag((REL_ERR*corr)**2)
-    return fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+def fit(correlator):
+    cov = np.diag((REL_ERR*correlator)**2)
+    return fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
 
 
 @pytest.mark.parametrize("method", [linear_solver, fit])
@@ -68,8 +68,8 @@ def test_convergence(name, method):
     errors = []
     bounds = []
     for N in ORDERS:
-        corr = WEIGHTS @ np.exp(-np.outer(ENERGIES, np.arange(N + 1)))
-        result = observable(approx, method(corr))
+        correlator = WEIGHTS @ np.exp(-np.outer(ENERGIES, np.arange(N + 1)))
+        result = observable(approx, method(correlator))
         errors.append(abs(result - exact))
         bounds.append(np.abs(coeff[N+1:]).sum())
     assert_array_less(errors, bounds)

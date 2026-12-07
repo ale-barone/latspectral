@@ -27,43 +27,43 @@ def linear_solver():
 def exact(linear_solver):
     """Correlator at t = 0, ..., N and matrix elements up to T_N."""
     t = np.arange(N+1)
-    corr = np.exp(-np.outer(t, ENERGIES)) @ WEIGHTS
+    correlator = np.exp(-np.outer(t, ENERGIES)) @ WEIGHTS
     cheb_matrix_elements = linear_solver.chebpol.polynomial_list(N)(ENERGIES) @ WEIGHTS
-    return corr, cheb_matrix_elements
+    return correlator, cheb_matrix_elements
 
 
 def test_eval(linear_solver, exact):
-    corr, cheb_matrix_elements = exact
-    assert_allclose(linear_solver.eval(corr), cheb_matrix_elements, rtol=0, atol=TOL)
+    correlator, cheb_matrix_elements = exact
+    assert_allclose(linear_solver.eval(correlator), cheb_matrix_elements, rtol=0, atol=TOL)
 
 
-def test_corr_from_cheb_matrix_elements(linear_solver, exact):
-    corr, cheb_matrix_elements = exact
+def test_correlator_from_cheb_matrix_elements(linear_solver, exact):
+    correlator, cheb_matrix_elements = exact
     assert_allclose(
-        linear_solver.corr_from_cheb_matrix_elements(cheb_matrix_elements),
-        corr,
+        linear_solver.correlator_from_cheb_matrix_elements(cheb_matrix_elements),
+        correlator,
         rtol=0,
         atol=TOL,
     )
 
 
-def test_check_corr(linear_solver, exact):
-    corr, cheb_matrix_elements = exact
-    assert_allclose(linear_solver.check_corr(corr), 0, atol=TOL)
+def test_check_correlator(linear_solver, exact):
+    correlator, cheb_matrix_elements = exact
+    assert_allclose(linear_solver.check_correlator(correlator), 0, atol=TOL)
     # Only the matrix elements up to T_4 enter the first five times.
     assert_allclose(
-        linear_solver.check_corr(corr[:5], cheb_matrix_elements),
+        linear_solver.check_correlator(correlator[:5], cheb_matrix_elements),
         0,
         atol=TOL,
     )
 
 
 def test_normalisation(linear_solver, exact):
-    corr, _ = exact
+    correlator, _ = exact
     with pytest.raises(ValueError, match="normalised"):
-        linear_solver.eval(2*corr)
+        linear_solver.eval(2*correlator)
     # One sample is enough.
-    data = np.tile(corr, (4, 1))
+    data = np.tile(correlator, (4, 1))
     data[2, 0] = 1 + 1e-15
     with pytest.raises(ValueError, match="normalised"):
         linear_solver.eval(data)
@@ -73,22 +73,22 @@ def test_normalisation(linear_solver, exact):
 # runs, but gives wrong results.
 @pytest.mark.parametrize("num_samples", [4, N, 20])
 def test_samples(linear_solver, exact, num_samples):
-    corr, _ = exact
+    correlator, _ = exact
     rng = np.random.default_rng(1)
-    data = corr * (1 + 0.01*rng.normal(size=(1+num_samples, N+1)))
-    # Normalised: corr[0] = 1 in every sample.
+    data = correlator * (1 + 0.01*rng.normal(size=(1+num_samples, N+1)))
+    # Normalised: correlator[0] = 1 in every sample.
     data[:, 0] = 1
     cheb_matrix_elements = linear_solver.eval(data)
 
     for func, x in (
         (linear_solver.eval, data),
-        (linear_solver.corr_from_cheb_matrix_elements, cheb_matrix_elements),
+        (linear_solver.correlator_from_cheb_matrix_elements, cheb_matrix_elements),
     ):
         result = func(x)
         assert result.shape == x.shape
         rows = np.array([func(row) for row in x])
         assert_allclose(result, rows, rtol=0, atol=TOL_ROUNDING*np.abs(rows).max())
 
-    result = linear_solver.check_corr(data)
+    result = linear_solver.check_correlator(data)
     assert result.shape == data.shape
     assert_allclose(result, 0, atol=TOL)

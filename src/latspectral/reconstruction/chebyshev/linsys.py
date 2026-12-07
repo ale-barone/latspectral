@@ -52,43 +52,45 @@ class ChebyshevLinearSolver:
         self.chebpol = ch.ChebyshevPolynomials(a, b, 'exp')
         self.chebpower = ch.ChebyshevPower(self.chebpol)
 
-    def eval(self, corr: np.ndarray) -> np.ndarray:
+    def eval(self, correlator: np.ndarray) -> np.ndarray:
         r"""
-        Chebyshev matrix elements of corr.
+        Chebyshev matrix elements of a correlator.
 
         Parameters
         ----------
-        corr : np.ndarray
+        correlator : np.ndarray
             Correlator at :math:`t = 0, 1, \dots, T - 1`, of shape
             ``(T,)``, or ``(1+n, T)`` with the central value in row 0
-            and ``n`` samples below. Normalised: ``corr[..., 0] == 1``
-            in every row.
+            and ``n`` samples below. Normalised:
+            ``correlator[..., 0] == 1`` in every row.
 
         Returns
         -------
         np.ndarray
             :math:`\langle \tilde{T}_0 \rangle = 1, \dots,
             \langle \tilde{T}_{T-1} \rangle`, of the shape of
-            ``corr``.
+            ``correlator``.
 
         Raises
         ------
         ValueError
-            If ``corr`` is not normalised, or the coefficients
+            If ``correlator`` is not normalised, or the coefficients
             :math:`\tilde{t}_t^{(k)}` overflow (for ``T`` of a few
             hundred).
         """
         # As in the fit, <T_0> = 1. The solver is linear: a correlator
-        # not normalised would give all <T_k> times corr[0].
-        if not np.all(np.asarray(corr)[..., 0] == 1):
-            raise ValueError("corr must be normalised: corr[..., 0] == 1 in every sample.")
-        N = np.shape(corr)[-1]-1
+        # not normalised would give all <T_k> times correlator[0].
+        if not np.all(np.asarray(correlator)[..., 0] == 1):
+            raise ValueError(
+                "correlator must be normalised: correlator[..., 0] == 1 in every sample.",
+            )
+        N = np.shape(correlator)[-1]-1
         # Inverse of chebpower.coeff_matrix(N), the matrix of the system
         coeff = self.chebpol.coeff_matrix(N)
-        # Time is the last axis of corr: hence the transpose.
-        return corr @ coeff.T
+        # Time is the last axis of correlator: hence the transpose.
+        return correlator @ coeff.T
 
-    def corr_from_cheb_matrix_elements(self, cheb_matrix_elements: np.ndarray) -> np.ndarray:
+    def correlator_from_cheb_matrix_elements(self, cheb_matrix_elements: np.ndarray) -> np.ndarray:
         r"""
         Correlator from the Chebyshev matrix elements.
 
@@ -124,9 +126,9 @@ class ChebyshevLinearSolver:
         coeff = self.chebpower.coeff_matrix(T-1)
         return cheb_matrix_elements @ coeff.T
 
-    def check_corr(
+    def check_correlator(
         self,
-        corr: np.ndarray,
+        correlator: np.ndarray,
         cheb_matrix_elements: np.ndarray | None = None,
     ) -> np.ndarray:
         r"""
@@ -136,30 +138,32 @@ class ChebyshevLinearSolver:
 
             \frac{C'(t) - C(t)}{C'(t)},
 
-        with :math:`C'` from :meth:`corr_from_cheb_matrix_elements`, as
-        labc's ``rel_diff``.
+        with :math:`C'` from
+        :meth:`correlator_from_cheb_matrix_elements`, as labc's
+        ``rel_diff``.
 
         Parameters
         ----------
-        corr : np.ndarray
+        correlator : np.ndarray
             Correlator :math:`C(t)`, of shape ``(T,)`` or ``(1+n, T)``.
         cheb_matrix_elements : np.ndarray, optional
             At least :math:`T` matrix elements, of which the first
             :math:`T` are used, e.g. from a fit. Default
-            ``self.eval(corr)``, which checks the linear solve itself.
+            ``self.eval(correlator)``, which checks the linear solve
+            itself.
 
         Returns
         -------
         np.ndarray
-            The relative difference, of the shape of ``corr``.
+            The relative difference, of the shape of ``correlator``.
         """
-        T = np.shape(corr)[-1]
+        T = np.shape(correlator)[-1]
         if cheb_matrix_elements is None:
-            cheb_matrix_elements = self.eval(corr)
+            cheb_matrix_elements = self.eval(correlator)
 
         # Times up to T-1 need T_k up to k = T-1 only.
-        fit = self.corr_from_cheb_matrix_elements(
+        fit = self.correlator_from_cheb_matrix_elements(
             np.asarray(cheb_matrix_elements)[..., :T],
         )
         # Relative difference as in labc's rel_diff
-        return (fit - corr)/fit
+        return (fit - correlator)/fit

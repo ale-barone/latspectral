@@ -38,7 +38,7 @@ PRIOR_ERROR = {"bootstrap": 1/np.sqrt(3), "jackknife": np.sqrt(2/np.pi)}
 TOL_PRIOR_ERROR = 0.05
 
 
-def exact_corr():
+def exact_correlator():
     """Correlator at t = 0, ..., N."""
     t = np.arange(N+1)
     return np.exp(-np.outer(t, ENERGIES)) @ WEIGHTS
@@ -47,45 +47,48 @@ def exact_corr():
 @pytest.fixture(scope="module")
 def resampled():
     """Correlator with 10 resamples and errors of 1%; its covariance."""
-    corr = exact_corr()
+    correlator = exact_correlator()
     rng = np.random.default_rng(1)
-    data = corr * (1 + 0.01*rng.normal(size=(11, N+1)))
-    # Normalised: corr[0] = 1 in every sample.
+    data = correlator * (1 + 0.01*rng.normal(size=(11, N+1)))
+    # Normalised: correlator[0] = 1 in every sample.
     data[:, 0] = 1
-    return data, np.diag((0.01*corr)**2)
+    return data, np.diag((0.01*correlator)**2)
 
 
 def test_exact():
-    corr = exact_corr()
-    cov = np.diag((REL_ERR*corr)**2)
+    correlator = exact_correlator()
+    cov = np.diag((REL_ERR*correlator)**2)
     chebpol = ch.ChebyshevPolynomials(EMIN, np.inf, "exp")
     exact = chebpol.polynomial_list(N)(ENERGIES) @ WEIGHTS
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
     assert_allclose(result, exact, rtol=0, atol=TOL)
 
 
 def test_samples(resampled):
-    corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
-    assert result.shape == (len(corr), N+1)
+    correlator, cov = resampled
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
+    assert result.shape == (len(correlator), N+1)
     assert np.all(result[:, 0] == 1)
 
     # Each sample is fitted on its own: the central value alone gives
     # the same.
-    central = fit.fit_cheb_matrix_elements(corr[0], cov, Emin=EMIN)
+    central = fit.fit_cheb_matrix_elements(correlator[0], cov, Emin=EMIN)
     assert central.shape == (N+1,)
     assert_array_equal(central, result[0])
 
 
 def test_times(resampled):
-    corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
+    correlator, cov = resampled
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0)
     # N defaults to T-1.
-    assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, N=N, Emin=EMIN, seed=0), result)
+    assert_array_equal(
+        fit.fit_cheb_matrix_elements(correlator, cov, N=N, Emin=EMIN, seed=0),
+        result,
+    )
 
     # Times after N, and the covariance outside t = 1, ..., N, are not
     # used: nan there would show in the result.
-    longer = np.hstack([corr, np.full((len(corr), 3), np.nan)])
+    longer = np.hstack([correlator, np.full((len(correlator), 3), np.nan)])
     cov_longer = np.full((N+4, N+4), np.nan)
     cov_longer[1:N+1, 1:N+1] = cov[1:, 1:]
     assert_array_equal(
@@ -95,28 +98,28 @@ def test_times(resampled):
 
 
 def test_seed(resampled):
-    corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
-    assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0), result)
+    correlator, cov = resampled
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0)
+    assert_array_equal(fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0), result)
 
     # Other prior draws change the samples only: the prior of the
     # central value is centred at 0.
-    other = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=1)
+    other = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=1)
     assert_array_equal(other[0], result[0])
     assert not np.allclose(other[1:], result[1:])
 
     # Without a seed, new draws at every call.
-    first = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
-    second = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    first = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
+    second = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
     assert_array_equal(first[0], second[0])
     assert not np.allclose(first[1:], second[1:])
 
 
 def test_global_random_state(resampled):
     """The fit leaves numpy's global random state alone."""
-    corr, cov = resampled
+    correlator, cov = resampled
     before = np.random.get_state()
-    fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
+    fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
     after = np.random.get_state()
     assert_array_equal(after[1], before[1])
     assert after[2:] == before[2:]
@@ -131,10 +134,10 @@ def test_seed_from_string():
 
 def test_seed_string(resampled):
     """A string seed goes through seed_from_string."""
-    corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed="A")
+    correlator, cov = resampled
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed="A")
     seed = fit.seed_from_string("A")
-    assert_array_equal(fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=seed), result)
+    assert_array_equal(fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=seed), result)
 
 
 def error(x, resampling):
@@ -173,41 +176,41 @@ def test_draw_priors():
 
 @pytest.mark.filterwarnings("error")
 def test_resampling_input(resampled):
-    corr, cov = resampled
+    correlator, cov = resampled
     # Without samples no draws, also for jackknife: no sqrt(-1), and no
     # warning, since jackknife changes nothing.
-    central = fit.fit_cheb_matrix_elements(corr[0], cov, Emin=EMIN)
-    jackknife = fit.fit_cheb_matrix_elements(corr[0], cov, Emin=EMIN, resampling="jackknife")
+    central = fit.fit_cheb_matrix_elements(correlator[0], cov, Emin=EMIN)
+    jackknife = fit.fit_cheb_matrix_elements(correlator[0], cov, Emin=EMIN, resampling="jackknife")
     assert_array_equal(jackknife, central)
 
     with pytest.raises(ValueError, match="resampling"):
-        fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, resampling="jacknife")
+        fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, resampling="jacknife")
 
 
 def test_normalisation(resampled):
-    corr, cov = resampled
+    correlator, cov = resampled
     with pytest.raises(ValueError, match="normalised"):
-        fit.fit_cheb_matrix_elements(2*corr[0], cov, Emin=EMIN)
+        fit.fit_cheb_matrix_elements(2*correlator[0], cov, Emin=EMIN)
     # One sample is enough.
-    data = corr.copy()
+    data = correlator.copy()
     data[2, 0] = 1 + 1e-15
     with pytest.raises(ValueError, match="normalised"):
         fit.fit_cheb_matrix_elements(data, cov, Emin=EMIN)
 
 
 def test_jackknife_warning(resampled):
-    corr, cov = resampled
+    correlator, cov = resampled
     with pytest.warns(UserWarning, match="bootstrap is preferred"):
-        fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, resampling="jackknife")
+        fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, resampling="jackknife")
 
 
 @pytest.mark.filterwarnings("ignore:jackknife is linear")
 @pytest.mark.parametrize("resampling", PRIOR_ERROR)
 def test_prior_error(resampling):
     # N = 2 to keep 1000 fits fast; the prior is the same for all k.
-    corr = exact_corr()
-    samples = np.tile(corr, (1001, 1))
-    no_weight = np.diag((1e6*corr)**2)
+    correlator = exact_correlator()
+    samples = np.tile(correlator, (1001, 1))
+    no_weight = np.diag((1e6*correlator)**2)
     result = fit.fit_cheb_matrix_elements(
         samples,
         no_weight,
@@ -242,12 +245,12 @@ def test_erf_wrapper(sigma):
     assert_allclose(np.diag(fit.erf_wrapper_derivative(x, sigma)), expected, rtol=0, atol=atol)
 
 
-def chi2_minimum(corr, cov, cheb_matrix_elements):
+def chi2_minimum(correlator, cov, cheb_matrix_elements):
     """
     Central value at the minimum of chi^2, by Newton's method with the
     exact Hessian, from cheb_matrix_elements. Written out here, apart
     from the fit:
-        chi^2 = |L^T (C erf(t/sqrt2) + c_0 - corr)|^2 + |t|^2,
+        chi^2 = |L^T (C erf(t/sqrt2) + c_0 - correlator)|^2 + |t|^2,
     with L L^T = cov^-1, c_0 and C the columns of the power matrix
     for T_0 and T_1, ..., T_N, and the prior centred at 0, width 1.
     """
@@ -255,7 +258,7 @@ def chi2_minimum(corr, cov, cheb_matrix_elements):
     coeff = ch.ChebyshevPower(chebpol).coeff_matrix(N)
     L = np.linalg.cholesky(np.linalg.inv(cov[1:, 1:]))
     A = L.T @ coeff[1:, 1:]
-    b = L.T @ (coeff[1:, 0] - corr[1:])
+    b = L.T @ (coeff[1:, 0] - correlator[1:])
 
     t = np.sqrt(2)*erfinv(cheb_matrix_elements[1:])
     for _ in range(20):
@@ -272,7 +275,7 @@ def chi2_minimum(corr, cov, cheb_matrix_elements):
 
 def test_jacobian(resampled, monkeypatch):
     """The Jacobian the fit gives least_squares, for every sample."""
-    corr, cov = resampled
+    correlator, cov = resampled
     problems = []
     least_squares = fit.least_squares
 
@@ -281,8 +284,8 @@ def test_jacobian(resampled, monkeypatch):
         return least_squares(residual, guess, **kwargs)
 
     monkeypatch.setattr(fit, "least_squares", keep_problem)
-    fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN)
-    assert len(problems) == len(corr)
+    fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN)
+    assert len(problems) == len(correlator)
 
     rng = np.random.default_rng(2)
     for residual, jacobian, args in problems:
@@ -293,19 +296,19 @@ def test_jacobian(resampled, monkeypatch):
 
 
 def test_minimum(resampled):
-    corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
+    correlator, cov = resampled
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0)
     err = result[1:].std(axis=0)
-    minimum = chi2_minimum(corr[0], cov, result[0])
+    minimum = chi2_minimum(correlator[0], cov, result[0])
     assert np.all(np.abs(result[0] - minimum) <= TOL_MINIMUM*err)
 
 
 @pytest.mark.parametrize("jac", TOL_NUMERICAL)
 def test_numerical_jacobian(resampled, jac):
     """scipy's numerical derivatives, selected with jac."""
-    corr, cov = resampled
-    result = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0)
-    numerical = fit.fit_cheb_matrix_elements(corr, cov, Emin=EMIN, seed=0, jac=jac)
+    correlator, cov = resampled
+    result = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0)
+    numerical = fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0, jac=jac)
     err = result[1:].std(axis=0)
     assert np.all(np.abs(numerical - result) <= TOL_NUMERICAL[jac]*err)
     # Equal only if jac were ignored.
