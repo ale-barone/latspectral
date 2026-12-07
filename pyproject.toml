@@ -26,6 +26,11 @@ dev = [
     "mypy",
     "ruff",
 ]
+docs = [
+    "sphinx==9.0.4",
+    "sphinx-rtd-theme==3.1.0",
+    "numpydoc",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

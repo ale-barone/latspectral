@@ -27,7 +27,7 @@ def observable(approx: ChebyshevApprox, cheb_matrix_elements: np.ndarray) -> flo
         Chebyshev approximation of :math:`K` on the interval of the
         matrix elements: :math:`[E_\mathrm{min}, \infty)` of the fit,
         :math:`[a, b]` of the linear solver, with the map ``'exp'``.
-        Its :meth:`~ChebyshevApprox.coeff` gives :math:`c_0` without
+        Its :meth:`~.ChebyshevApprox.coeff` gives :math:`c_0` without
         the factor 1/2, which is applied here.
     cheb_matrix_elements : np.ndarray
         :math:`\langle \tilde{T}_0 \rangle, \dots, \langle
