@@ -1,3 +1,22 @@
+r"""
+Smeared boxes, or windows.
+
+Approximations of the box, 1 for ``low < x < high`` and 0 outside,
+one for each smearing scheme. ``window_smeared_X`` is the box smeared
+with ``delta_smeared_X`` in :mod:`latspectral.kernels.delta`,
+
+.. math::
+
+    \int_\mathrm{low}^\mathrm{high} dE\, \delta_\sigma(x - E)
+    = \theta_\sigma(x - \mathrm{low})
+    - \theta_\sigma(x - \mathrm{high}),
+
+with :math:`\theta_\sigma` = ``heaviside_smeared_X`` in
+:mod:`latspectral.kernels.heaviside`. ``cuts = (low, high)`` place
+the box, so there is no ``center`` argument; an infinite cut gives
+one step. ``sigma = 0`` gives the box itself, 1 on ``[low, high]``
+with both ends: :math:`\theta(0) = 1` on either side of the middle.
+"""
 from collections.abc import Callable
 
 import numpy as np
@@ -10,15 +29,6 @@ from latspectral.kernels.heaviside import (
     heaviside_smeared_gaussian,
     heaviside_smeared_logistic,
 )
-
-# Approximations of the box, 1 for low < x < high and 0 outside, one
-# for each smearing scheme: window_smeared_X is the box smeared with
-# delta_smeared_X in delta.py,
-#   int_low^high dE delta(x - E) = theta(x - low) - theta(x - high),
-# with theta = heaviside_smeared_X in heaviside.py. cuts = (low, high)
-# place the box, so there is no center argument; an infinite cut gives
-# one step. sigma = 0 gives the box itself, 1 on [low, high] with both
-# ends: theta(0) = 1 on either side of the middle.
 
 
 def _smeared_box(
@@ -51,6 +61,37 @@ def window_smeared_logistic(
     sigma: float,
     cuts: tuple[float, float],
 ) -> float | np.ndarray:
+    r"""
+    Box on [low, high] smeared with the logistic distribution.
+
+    .. math::
+
+        f(x) = \theta_\sigma(x - \mathrm{low})
+        - \theta_\sigma(x - \mathrm{high}),
+
+    with :math:`\theta_\sigma` =
+    :func:`~latspectral.kernels.heaviside.heaviside_smeared_logistic`.
+
+    Parameters
+    ----------
+    x : float or np.ndarray
+        Points.
+    sigma : float
+        Width :math:`\sigma \geq 0`; 0 gives the box itself.
+    cuts : tuple[float, float]
+        Ends ``(low, high)`` of the box, with ``low < high``; either
+        may be infinite.
+
+    Returns
+    -------
+    float or np.ndarray
+        :math:`f(x)`, of the shape of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``sigma`` is negative or nan, or if not ``low < high``.
+    """
     return _smeared_box(heaviside_smeared_logistic, x, sigma, cuts)
 
 
@@ -59,6 +100,37 @@ def window_smeared_gaussian(
     sigma: float,
     cuts: tuple[float, float],
 ) -> float | np.ndarray:
+    r"""
+    Box on [low, high] smeared with the normal distribution.
+
+    .. math::
+
+        f(x) = \theta_\sigma(x - \mathrm{low})
+        - \theta_\sigma(x - \mathrm{high}),
+
+    with :math:`\theta_\sigma` =
+    :func:`~latspectral.kernels.heaviside.heaviside_smeared_gaussian`.
+
+    Parameters
+    ----------
+    x : float or np.ndarray
+        Points.
+    sigma : float
+        Width :math:`\sigma \geq 0`; 0 gives the box itself.
+    cuts : tuple[float, float]
+        Ends ``(low, high)`` of the box, with ``low < high``; either
+        may be infinite.
+
+    Returns
+    -------
+    float or np.ndarray
+        :math:`f(x)`, of the shape of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``sigma`` is negative or nan, or if not ``low < high``.
+    """
     return _smeared_box(heaviside_smeared_gaussian, x, sigma, cuts)
 
 
@@ -67,6 +139,37 @@ def window_smeared_cauchy0(
     sigma: float,
     cuts: tuple[float, float],
 ) -> float | np.ndarray:
+    r"""
+    Box on [low, high] smeared with the Cauchy distribution.
+
+    .. math::
+
+        f(x) = \theta_\sigma(x - \mathrm{low})
+        - \theta_\sigma(x - \mathrm{high}),
+
+    with :math:`\theta_\sigma` =
+    :func:`~latspectral.kernels.heaviside.heaviside_smeared_cauchy0`.
+
+    Parameters
+    ----------
+    x : float or np.ndarray
+        Points.
+    sigma : float
+        Width :math:`\sigma \geq 0`; 0 gives the box itself.
+    cuts : tuple[float, float]
+        Ends ``(low, high)`` of the box, with ``low < high``; either
+        may be infinite.
+
+    Returns
+    -------
+    float or np.ndarray
+        :math:`f(x)`, of the shape of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``sigma`` is negative or nan, or if not ``low < high``.
+    """
     return _smeared_box(heaviside_smeared_cauchy0, x, sigma, cuts)
 
 
@@ -75,6 +178,37 @@ def window_smeared_cauchy1(
     sigma: float,
     cuts: tuple[float, float],
 ) -> float | np.ndarray:
+    r"""
+    Box on [low, high] smeared with the cauchy1 density.
+
+    .. math::
+
+        f(x) = \theta_\sigma(x - \mathrm{low})
+        - \theta_\sigma(x - \mathrm{high}),
+
+    with :math:`\theta_\sigma` =
+    :func:`~latspectral.kernels.heaviside.heaviside_smeared_cauchy1`.
+
+    Parameters
+    ----------
+    x : float or np.ndarray
+        Points.
+    sigma : float
+        Width :math:`\sigma \geq 0`; 0 gives the box itself.
+    cuts : tuple[float, float]
+        Ends ``(low, high)`` of the box, with ``low < high``; either
+        may be infinite.
+
+    Returns
+    -------
+    float or np.ndarray
+        :math:`f(x)`, of the shape of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``sigma`` is negative or nan, or if not ``low < high``.
+    """
     return _smeared_box(heaviside_smeared_cauchy1, x, sigma, cuts)
 
 
@@ -83,6 +217,37 @@ def window_smeared_cauchy2(
     sigma: float,
     cuts: tuple[float, float],
 ) -> float | np.ndarray:
+    r"""
+    Box on [low, high] smeared with the cauchy2 density.
+
+    .. math::
+
+        f(x) = \theta_\sigma(x - \mathrm{low})
+        - \theta_\sigma(x - \mathrm{high}),
+
+    with :math:`\theta_\sigma` =
+    :func:`~latspectral.kernels.heaviside.heaviside_smeared_cauchy2`.
+
+    Parameters
+    ----------
+    x : float or np.ndarray
+        Points.
+    sigma : float
+        Width :math:`\sigma \geq 0`; 0 gives the box itself.
+    cuts : tuple[float, float]
+        Ends ``(low, high)`` of the box, with ``low < high``; either
+        may be infinite.
+
+    Returns
+    -------
+    float or np.ndarray
+        :math:`f(x)`, of the shape of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``sigma`` is negative or nan, or if not ``low < high``.
+    """
     return _smeared_box(heaviside_smeared_cauchy2, x, sigma, cuts)
 
 
@@ -95,8 +260,6 @@ _SMEARED = {
 }
 
 
-# window_smeared_X for smearing = 'X'. Keyword only and without a
-# default, so that every call names its scheme.
 def window_smeared(
     x: float | np.ndarray,
     sigma: float,
@@ -104,4 +267,35 @@ def window_smeared(
     *,
     smearing: str,
 ) -> float | np.ndarray:
+    r"""
+    Box on [low, high] smeared with the scheme named by smearing.
+
+    ``window_smeared(x, sigma, cuts, smearing='X')`` is
+    ``window_smeared_X(x, sigma, cuts)``.
+
+    Parameters
+    ----------
+    x : float or np.ndarray
+        Points.
+    sigma : float
+        Width :math:`\sigma \geq 0`; 0 gives the box itself.
+    cuts : tuple[float, float]
+        Ends ``(low, high)`` of the box, with ``low < high``; either
+        may be infinite.
+    smearing : str
+        ``'logistic'``, ``'gaussian'``, ``'cauchy0'``, ``'cauchy1'`` or
+        ``'cauchy2'``. Keyword only and without a default, so that
+        every call names its scheme.
+
+    Returns
+    -------
+    float or np.ndarray
+        The smeared box at ``x``, of the shape of ``x``.
+
+    Raises
+    ------
+    ValueError
+        If ``smearing`` names no scheme, ``sigma`` is negative or nan,
+        or not ``low < high``.
+    """
     return pick_smearing(_SMEARED, smearing)(x, sigma, cuts)
