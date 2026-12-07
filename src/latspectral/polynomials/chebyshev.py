@@ -1,3 +1,13 @@
+r"""
+Chebyshev polynomials on an interval [a, b].
+
+The polynomials are shifted to :math:`[a, b]` by a map
+:math:`h: [a, b] \to [-1, 1]` of the form :math:`h(x) = A\,a(x) + B`,
+with :math:`a(x) = x` (map ``'lin'``) or :math:`a(x) = e^{-x}` (map
+``'exp'``). The module gives the polynomials, their coefficients in
+powers of :math:`a(x)`, these powers in terms of the polynomials, and
+the approximation of a function by a truncated Chebyshev series.
+"""
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -24,7 +34,56 @@ def _raise_on_overflow(n: int) -> Iterator[None]:
 
 
 class ChebyshevPolynomials:
-    """Generic shifted Chebyshev polynomial in [a, b]."""
+    r"""
+    Generic shifted Chebyshev polynomials on [a, b].
+
+    The polynomial of degree :math:`n` is
+
+    .. math::
+
+        \tilde{T}_n(x) = T_n(h(x)),
+
+    with :math:`T_n` the Chebyshev polynomial of the first kind on
+    :math:`[-1, 1]` and :math:`h(x) = A\,a(x) + B` the map named by
+    ``map_id``. :math:`\tilde{T}_n` is a polynomial of degree :math:`n`
+    in :math:`a(x)`: in :math:`x` for ``'lin'``, in :math:`e^{-x}` for
+    ``'exp'``. The polynomials are orthogonal with the weight
+    :math:`w(x) = |h'(x)|/\sqrt{1 - h(x)^2}`,
+
+    .. math::
+
+        \int_a^b dx\, w(x)\, \tilde{T}_n(x)\, \tilde{T}_m(x) =
+        \begin{cases}
+            \pi & n = m = 0, \\
+            \pi/2 & n = m \neq 0, \\
+            0 & n \neq m.
+        \end{cases}
+
+    Parameters
+    ----------
+    a, b : float
+        Ends of the interval, with ``b > a``. ``b`` may be ``np.inf``
+        for the map ``'exp'``.
+    map_id : str
+        The map, ``'lin'`` or ``'exp'``.
+
+    Attributes
+    ----------
+    a, b : float
+        Ends of the interval.
+    map_id : str
+        Name of the map.
+    map : Map
+        The map :math:`h`, with its constants ``map.A`` and ``map.B``.
+    h, h_inv : callable
+        The map :math:`h` and its inverse, ``map.h`` and ``map.h_inv``.
+
+    Raises
+    ------
+    ValueError
+        If ``map_id`` is unknown, if not ``b > a``, or if ``b`` is
+        infinite for ``'lin'``.
+    """
 
     def __init__(self, a: float, b: float, map_id: str) -> None:
         self.a = a
@@ -37,8 +96,30 @@ class ChebyshevPolynomials:
     @staticmethod
     def _coeff_standard(n: int) -> np.ndarray:
         r"""
-        Standard Chebyshev polynomial coefficients t_k, s.t.
-        T_n(x) = \sum_k t_k x^k, with x \in [-1, 1].
+        Standard Chebyshev polynomial coefficients.
+
+        The :math:`t_j^{(n)}` such that
+        :math:`T_n(y) = \sum_{j=0}^n t_j^{(n)} y^j`, with
+        :math:`y \in [-1, 1]`:
+
+        .. math::
+
+            t_j^{(n)} = (-1)^{(n-j)/2}\, 2^{j-1}\, \frac{2n}{n+j}
+            \binom{(n+j)/2}{(n-j)/2}
+
+        for :math:`j \geq 1` and :math:`n - j` even,
+        :math:`t_0^{(n)} = (-1)^{n/2}` for :math:`n` even, and 0
+        otherwise.
+
+        Parameters
+        ----------
+        n : int
+            Degree.
+
+        Returns
+        -------
+        np.ndarray
+            :math:`t_0^{(n)}, \dots, t_n^{(n)}`, of shape ``(n+1,)``.
         """
         rest = n % 2
         powers = np.arange(n+1)[rest::2]
@@ -59,6 +140,10 @@ class ChebyshevPolynomials:
         return out
 
     def _coeff_standard_matrix(self, n: int) -> np.ndarray:
+        r"""
+        The :math:`t_j^{(m)}` of :math:`T_0, \dots, T_n`, laid out as
+        in :meth:`coeff_matrix`.
+        """
         return np.array([
             np.append(self._coeff_standard(k), [0 for i in range(n-k)])
             for k in range(n+1)
@@ -66,9 +151,56 @@ class ChebyshevPolynomials:
 
     def coeff(self, n: int) -> np.ndarray:
         r"""
-        Generic shifted Chebyshev polynomial coefficients \tilde{t}_k,
-        s.t. \tilde{T}_n(x) = \sum_k \tilde{t}_k a(x)^k, with
-        x \in [a, b] and the map h(x) = Aa(x) + B.
+        Coefficients of the polynomial of degree n in powers of a(x).
+
+        Generic shifted Chebyshev polynomial coefficients
+        :math:`\tilde{t}_k^{(n)}`, such that
+
+        .. math::
+
+            \tilde{T}_n(x) = \sum_{k=0}^n \tilde{t}_k^{(n)} a(x)^k,
+
+        with :math:`x \in [a, b]` and the map
+        :math:`h(x) = A\,a(x) + B`. Expanding
+        :math:`T_n(h) = \sum_j t_j^{(n)} h^j` in powers of :math:`a(x)`
+        gives
+
+        .. math::
+
+            \tilde{t}_k^{(n)} = A^k \sum_{j=k}^n \binom{j}{k}\,
+            t_j^{(n)} B^{j-k},
+
+        with :math:`t_j^{(n)}` the coefficients of :math:`T_n(y)` in
+        powers of :math:`y`.
+
+        Parameters
+        ----------
+        n : int
+            Degree.
+
+        Returns
+        -------
+        np.ndarray
+            :math:`\tilde{t}_0^{(n)}, \dots, \tilde{t}_n^{(n)}`, of
+            shape ``(n+1,)``.
+
+        Raises
+        ------
+        ValueError
+            If the coefficients overflow, from a degree of a few hundred
+            on, depending on the map.
+
+        Notes
+        -----
+        The terms of the sum alternate in sign. The error stays about
+        1e-16 of the largest coefficient, but the small coefficients
+        lose their relative precision. Compared with exact values, the
+        largest relative error is, for the map ``'exp'`` on
+        :math:`[0.5, \infty)`, 1.5e-11 at :math:`n = 15` and 5e-7 at
+        :math:`n = 30`, and at :math:`n = 50` some coefficients have no
+        correct digit. On :math:`[0.5, 3]` it is 5e-12 at
+        :math:`n = 30` for ``'exp'`` and 1.5e-13 for ``'lin'``. To
+        evaluate the polynomials, use :meth:`polynomial`.
         """
         A, B = self.map.A, self.map.B
         with _raise_on_overflow(n):
@@ -81,6 +213,27 @@ class ChebyshevPolynomials:
         return out
 
     def coeff_matrix(self, n: int) -> np.ndarray:
+        r"""
+        Matrix of the coefficients of the polynomials in powers of a(x).
+
+        Parameters
+        ----------
+        n : int
+            Highest degree.
+
+        Returns
+        -------
+        np.ndarray
+            Lower triangular matrix of shape ``(n+1, n+1)``. Row ``m``
+            holds the coefficients of :math:`\tilde{T}_m`, as
+            :meth:`coeff`: element ``[m, k]`` is
+            :math:`\tilde{t}_k^{(m)}`, and 0 for :math:`k > m`.
+
+        Raises
+        ------
+        ValueError
+            If the coefficients overflow; see :meth:`coeff`.
+        """
         return np.array([
             np.append(self.coeff(k), [0 for i in range(n-k)])
             for k in range(n+1)
@@ -91,49 +244,160 @@ class ChebyshevPolynomials:
         return eval_chebyt(n, y)
 
     def polynomial(self, n: int) -> Callable[[float | np.ndarray], float | np.ndarray]:
-        """Chebyshev polynomial of degree n."""
+        r"""
+        Chebyshev polynomial of degree n.
+
+        Parameters
+        ----------
+        n : int
+            Degree.
+
+        Returns
+        -------
+        callable
+            The function :math:`x \mapsto \tilde{T}_n(x) = T_n(h(x))`,
+            which returns a number or an array of the shape of ``x``.
+            It does not check that ``x`` lies in :math:`[a, b]`.
+        """
         def polynomial_fun(x: float | np.ndarray) -> float | np.ndarray:
             return self._polynomial_fun(n, x)
         return polynomial_fun
 
     def polynomial_list(self, n: int) -> Callable[[float | np.ndarray], np.ndarray]:
-        """List of Chebyshev polynomials up to degree n."""
+        r"""
+        List of Chebyshev polynomials up to degree n.
+
+        Parameters
+        ----------
+        n : int
+            Highest degree.
+
+        Returns
+        -------
+        callable
+            The function
+            :math:`x \mapsto [\tilde{T}_0(x), \dots, \tilde{T}_n(x)]`,
+            which returns an array of shape ``(n+1, *np.shape(x))``.
+            It does not check that ``x`` lies in :math:`[a, b]`.
+        """
         def polynomial_list_fun(x: float | np.ndarray) -> np.ndarray:
             return np.array([self._polynomial_fun(k, x) for k in range(n+1)])
         return polynomial_list_fun
 
     def zeros(self, n: int) -> np.ndarray:
-        """Zeros of the Chebyshev polynomial of degree n."""
+        r"""
+        Zeros of the Chebyshev polynomial of degree n.
+
+        .. math::
+
+            x_k = h^{-1}\left(\cos\frac{\pi (k + 1/2)}{n}\right),
+            \qquad k = 0, \dots, n - 1.
+
+        Parameters
+        ----------
+        n : int
+            Degree.
+
+        Returns
+        -------
+        np.ndarray
+            The :math:`x_k`, of shape ``(n,)``: increasing for the map
+            ``'exp'``, decreasing for ``'lin'``.
+        """
         zeros_standard = np.cos([(k+0.5)*np.pi/n for k in range(n)])
         # h_inv of an array is an array; np.asarray says so to mypy.
         out = np.asarray(self.h_inv(zeros_standard))
         return out
 
     def extrema(self, n: int) -> np.ndarray:
-        """Extrema of the Chebyshev polynomial of degree n."""
+        r"""
+        Extrema of the Chebyshev polynomial of degree n.
+
+        .. math::
+
+            x_k = h^{-1}\left(\cos\frac{\pi k}{n}\right),
+            \qquad k = 0, \dots, n,
+
+        where :math:`\tilde{T}_n(x_k) = (-1)^k`. They include the ends
+        of :math:`[a, b]`.
+
+        Parameters
+        ----------
+        n : int
+            Degree, at least 1.
+
+        Returns
+        -------
+        np.ndarray
+            The :math:`x_k`, of shape ``(n+1,)``: from :math:`a` to
+            :math:`b` for the map ``'exp'``, from :math:`b` to
+            :math:`a` for ``'lin'``, up to rounding. For
+            :math:`b = \infty` the last one is ``inf``, and numpy warns
+            of a division by zero in the logarithm.
+        """
         extrema_standard = np.cos([k*np.pi/n for k in range(n+1)])
         out = np.asarray(self.h_inv(extrema_standard))
         return out
 
     @staticmethod
     def _weight_standard(y: float | np.ndarray) -> float | np.ndarray:
-        r"""Weight of the standard polynomials, 1/\sqrt{1-y^2}."""
+        r"""
+        Weight of the standard polynomials, :math:`1/\sqrt{1-y^2}`.
+        """
         return 1/np.sqrt(1-y**2)
 
     def weight(self, x: float | np.ndarray) -> float | np.ndarray:
         r"""
-        Weight of the scalar product on [a, b],
-        w(x) = |h'(x)| / \sqrt{1-h(x)^2}.
+        Weight of the scalar product on [a, b].
+
+        .. math::
+
+            w(x) = \frac{|h'(x)|}{\sqrt{1 - h(x)^2}}.
+
+        It diverges, integrably, at :math:`a` and at a finite :math:`b`.
+
+        Parameters
+        ----------
+        x : float or np.ndarray
+            Points in :math:`[a, b]`.
+
+        Returns
+        -------
+        float or np.ndarray
+            :math:`w(x)`, of the shape of ``x``.
         """
         return self._weight_standard(self.h(x)) * np.abs(self.map.der_h(x))
 
     def project(self, n: int, func: Callable[..., float | np.ndarray], *func_args: Any) -> float:
         r"""
-        Projection of func on the polynomial of degree n,
-        \int_a^b dx w(x) f(x) \tilde{T}_n(x).
-        It is computed with x = h^{-1}(cos(theta)), where
-        \tilde{T}_n(x) = cos(n*theta) and w(x) |dx| = dtheta: the
-        weight, which diverges at the ends of the interval, cancels.
+        Projection of func on the polynomial of degree n.
+
+        .. math::
+
+            \int_a^b dx\, w(x)\, f(x)\, \tilde{T}_n(x)
+            = \int_0^\pi d\theta\, f(h^{-1}(\cos\theta))
+            \cos(n\theta).
+
+        It is computed with :math:`x = h^{-1}(\cos\theta)`, where
+        :math:`\tilde{T}_n(x) = \cos(n\theta)` and
+        :math:`w(x)\,|dx| = d\theta`: the weight, which diverges at the
+        ends of the interval, cancels.
+
+        Parameters
+        ----------
+        n : int
+            Degree.
+        func : callable
+            The function :math:`f`, called as ``func(x, *func_args)``
+            with one number ``x`` in :math:`[a, b]` at a time.
+        *func_args
+            Further arguments of ``func``.
+
+        Returns
+        -------
+        float
+            The integral, by :func:`scipy.integrate.quad` with its
+            default tolerances.
         """
         def integrand(theta: float) -> float:
             return func(self.h_inv(np.cos(theta)), *func_args) * np.cos(n*theta)
@@ -144,27 +408,88 @@ class ChebyshevPolynomials:
 
     def scalar_product(self, n: int, m: int) -> float:
         r"""
-        Scalar product of two polynomials,
-        \int_a^b dx w(x) \tilde{T}_n(x) \tilde{T}_m(x).
+        Scalar product of two polynomials.
+
+        .. math::
+
+            \int_a^b dx\, w(x)\, \tilde{T}_n(x)\, \tilde{T}_m(x),
+
+        computed by :meth:`project`: :math:`\pi` for :math:`n = m = 0`,
+        :math:`\pi/2` for :math:`n = m \neq 0`, and 0 otherwise, up to
+        the accuracy of the integral.
+
+        Parameters
+        ----------
+        n, m : int
+            Degrees.
+
+        Returns
+        -------
+        float
+            The scalar product.
         """
         return self.project(n, self.polynomial(m))
 
 
 class ChebyshevPower:
-    """Power representation of a Chebyshev polynomial."""
+    r"""
+    Power representation of a Chebyshev polynomial.
+
+    The powers of :math:`a(x)` in terms of the polynomials
+    :math:`\tilde{T}_k` of ``chebpol``,
+
+    .. math::
+
+        a(x)^m = \sum_{k=0}^m a_k^{(m)}\, \tilde{T}_k(x),
+
+    the inverse of the expansion of :math:`\tilde{T}_k` in powers of
+    :math:`a(x)` (:meth:`ChebyshevPolynomials.coeff`).
+
+    Parameters
+    ----------
+    chebpol : ChebyshevPolynomials
+        The polynomials, and their map :math:`h(x) = A\,a(x) + B`.
+
+    Attributes
+    ----------
+    chebpol : ChebyshevPolynomials
+        The polynomials.
+    polynomial_list : callable
+        ``chebpol.polynomial_list``.
+    """
 
     def __init__(self, chebpol: ChebyshevPolynomials) -> None:
         self.chebpol = chebpol
         self.polynomial_list = chebpol.polynomial_list
 
     def _power_map(self, Tn: np.ndarray, n: int) -> float | np.ndarray:
-        """
-        Power representation of the Chebyshev polynomial. Given a map
-        h(x) = Aa(x) + B, this function returns h(x)^n.
-        It takes the polynomial list from ChebyshevPolynomials
-        as a numpy.ndarray Tn = array([T_0, T_1, ..., T_n]).
-        NB: The highest degree of the Chebyshev polynomials in 'Tn' is
-        n_max = len(Tn)-1. Hence, len(Tn) must be > n.
+        r"""
+        Power of the map, h(x)^n, from the polynomials.
+
+        For the map :math:`h(x) = A\,a(x) + B`,
+
+        .. math::
+
+            h(x)^n = 2^{1-n}
+            \sum_{\substack{j=0 \\ n-j\ \mathrm{even}}}^n
+            \binom{n}{(n-j)/2}\, \tilde{T}_j(x),
+
+        with the :math:`j = 0` term halved.
+
+        Parameters
+        ----------
+        Tn : np.ndarray
+            The polynomials
+            :math:`[\tilde{T}_0(x), \tilde{T}_1(x), \dots]`, from
+            :meth:`ChebyshevPolynomials.polynomial_list`. Their highest
+            degree is ``len(Tn) - 1``, so ``len(Tn)`` must be > ``n``.
+        n : int
+            The power.
+
+        Returns
+        -------
+        float or np.ndarray
+            :math:`h(x)^n`, of the shape of ``Tn[0]``.
         """
         out = 0
         for j in range(n+1):
@@ -176,11 +501,22 @@ class ChebyshevPower:
         return out
 
     def power(self, n: int) -> Callable[[float | np.ndarray], float | np.ndarray]:
-        """
-        Given the map h(x) = Aa(x) + B, this function returns
-        the function a(x)^n, computed from the array of Chebyshev
-        polynomials Tn=[T0, T1, ..., Tn] obtained from
-        ChebyshevPolynomials.
+        r"""
+        Power a(x)^n of the variable of the map h(x) = A a(x) + B.
+
+        Parameters
+        ----------
+        n : int
+            The power.
+
+        Returns
+        -------
+        callable
+            The function :math:`x \mapsto a(x)^n`, computed by
+            :meth:`power_list` from the Chebyshev polynomials
+            :math:`\tilde{T}_0(x), \dots, \tilde{T}_n(x)` of
+            :meth:`ChebyshevPolynomials.polynomial_list`. It returns a
+            number or an array of the shape of ``x``.
         """
         def power_fun(x: float | np.ndarray) -> float | np.ndarray:
             return self.power_list(n)(x)[n]
@@ -188,10 +524,26 @@ class ChebyshevPower:
 
     def power_list(self, n: int) -> Callable[[float | np.ndarray], np.ndarray]:
         r"""
-        Given the map h(x) = Aa(x) + B, this function returns
-        the function [a(x)^0, a(x), ..., a(x)^n], computed as
-        a(x)^m = \sum_k a_k^{(m)} \tilde{T}_k(x) from the coefficients
-        of coeff_matrix.
+        Powers a(x)^0, ..., a(x)^n of the variable of the map.
+
+        Parameters
+        ----------
+        n : int
+            Highest power.
+
+        Returns
+        -------
+        callable
+            The function :math:`x \mapsto [a(x)^0, \dots, a(x)^n]`,
+            computed as
+            :math:`a(x)^m = \sum_k a_k^{(m)} \tilde{T}_k(x)` from the
+            coefficients of :meth:`coeff_matrix`. It returns an array of
+            shape ``(n+1, *np.shape(x))``.
+
+        Raises
+        ------
+        ValueError
+            If the coefficients overflow; see :meth:`coeff_matrix`.
         """
         coeff = self.coeff_matrix(n)
 
@@ -222,10 +574,44 @@ class ChebyshevPower:
 
     def coeff_matrix(self, n: int) -> np.ndarray:
         r"""
-        Given a map h(x) = Aa(x) + B and its power representation
-        a(x), this function computes the matrix of coefficients
-        [[a_0^{(0)}, ...], [a_0^{(1)}, ...], ..., [a_0^{(n)}, ...]] of
-        a(x)^n = \sum_k a_k^{(n)} \tilde{T}_k(x)
+        Coefficients of the powers up to a(x)^n in the polynomials.
+
+        Given the map :math:`h(x) = A\,a(x) + B`, the matrix
+        :math:`M_{mk} = a_k^{(m)}` of
+
+        .. math::
+
+            a(x)^m = \sum_{k=0}^m a_k^{(m)}\, \tilde{T}_k(x),
+
+        computed as :math:`M = DH` from
+
+        .. math::
+
+            a^i = \frac{(h - B)^i}{A^i} = \sum_m D_{im}\, h^m, \qquad
+            h^m = \sum_j H_{mj}\, \tilde{T}_j,
+
+        with :math:`D_{im} = \binom{i}{m} (-B)^{i-m}/A^i` and
+        :math:`H_{mj} = 2^{1-m} \binom{m}{(m-j)/2}` for :math:`m - j`
+        even, halved for :math:`j = 0`, and 0 otherwise. :math:`M` is
+        the inverse of :meth:`ChebyshevPolynomials.coeff_matrix`.
+
+        Parameters
+        ----------
+        n : int
+            Highest power.
+
+        Returns
+        -------
+        np.ndarray
+            Lower triangular matrix of shape ``(n+1, n+1)``. Row ``m``
+            holds the coefficients of :math:`a(x)^m`: element ``[m, k]``
+            is :math:`a_k^{(m)}`, and 0 for :math:`k > m`.
+
+        Raises
+        ------
+        ValueError
+            If the coefficients overflow, from a power of a few hundred
+            on, depending on the map.
         """
         A, B = self.chebpol.map.A, self.chebpol.map.B
         D = np.zeros(shape=(n+1, n+1))  # a^i = (h-B)^i/A^i = sum_m D[i,m] h^m
@@ -241,15 +627,69 @@ class ChebyshevPower:
 
     def coeff(self, n: int) -> np.ndarray:
         r"""
-        Given a map h(x) = Aa(x) + B and its power representation
-        a(x), this function computes the coefficients of
-        a(x)^n = \sum_k a_k^{(n)} \tilde{T}_k(x)
+        Coefficients of the power a(x)^n in the polynomials.
+
+        Given the map :math:`h(x) = A\,a(x) + B`, the coefficients of
+
+        .. math::
+
+            a(x)^n = \sum_{k=0}^n a_k^{(n)}\, \tilde{T}_k(x).
+
+        Parameters
+        ----------
+        n : int
+            The power.
+
+        Returns
+        -------
+        np.ndarray
+            :math:`a_0^{(n)}, \dots, a_n^{(n)}`, of shape ``(n+1,)``:
+            row ``n`` of :meth:`coeff_matrix`.
+
+        Raises
+        ------
+        ValueError
+            If the coefficients overflow; see :meth:`coeff_matrix`.
         """
         mat = self.coeff_matrix(n)
         return mat[n]
 
 
 class ChebyshevApprox:
+    r"""
+    Chebyshev approximation of a function on [a, b].
+
+    The truncated Chebyshev series of order :math:`n`,
+
+    .. math::
+
+        f(x) \approx f_n(x) = \frac{c_0}{2}
+        + \sum_{k=1}^n c_k\, \tilde{T}_k(x), \qquad
+        c_k = \frac{2}{\pi} \int_a^b dx\, w(x)\, f(x)\, \tilde{T}_k(x),
+
+    with the polynomials :math:`\tilde{T}_k` and the weight :math:`w`
+    of ``chebpol``.
+
+    Parameters
+    ----------
+    chebpol : ChebyshevPolynomials
+        The polynomials.
+    func : callable
+        The function :math:`f`, called as ``func(x, *func_args)``: with
+        one number ``x`` at a time by :meth:`coeff`, and with ``x`` as
+        given to :meth:`diff_function`.
+    *func_args
+        Further arguments of ``func``.
+
+    Attributes
+    ----------
+    chebpol : ChebyshevPolynomials
+        The polynomials.
+    a, b : float
+        Ends of the interval, those of ``chebpol``.
+    func_internal : callable
+        :math:`f` as a function of ``x`` alone, ``func(x, *func_args)``.
+    """
 
     def __init__(
         self,
@@ -271,7 +711,36 @@ class ChebyshevApprox:
         self._coeff: list[float] = []
 
     def coeff(self, n: int) -> np.ndarray:
-        """Calculate coefficients of the approximation."""
+        r"""
+        Calculate coefficients of the approximation.
+
+        The coefficients of the series up to order :math:`n`,
+
+        .. math::
+
+            c_k = \frac{2}{\pi} \int_a^b dx\, w(x)\, f(x)\,
+            \tilde{T}_k(x),
+
+        by :meth:`ChebyshevPolynomials.project`. :math:`c_0` is
+        returned before the factor 1/2 of the series.
+
+        Parameters
+        ----------
+        n : int
+            Order of the approximation.
+
+        Returns
+        -------
+        np.ndarray
+            :math:`c_0, \dots, c_n`, of shape ``(n+1,)``: a new array at
+            each call.
+
+        Notes
+        -----
+        Each :math:`c_k` is computed once per instance and kept: a
+        higher order computes only the new ones, and the results are
+        the same, bit for bit.
+        """
         # Only the c_k not computed yet: observables for several
         # channels or orders cost no new integrals.
         for k in range(len(self._coeff), n+1):
@@ -280,7 +749,46 @@ class ChebyshevApprox:
         return np.array(self._coeff[:n+1])
 
     def coeff_bar(self, n: int) -> np.ndarray:
-        """Coefficients of the approximation in powers of a(x)."""
+        r"""
+        Coefficients of the approximation in powers of a(x).
+
+        The approximation of order :math:`n` as a polynomial in
+        :math:`a(x)`,
+
+        .. math::
+
+            f_n(x) = \sum_{k=0}^n \bar{c}_k\, a(x)^k, \qquad
+            \bar{c}_k = \sum_{j=k}^n c'_j\, \tilde{t}_k^{(j)},
+
+        with :math:`c'_0 = c_0/2`, :math:`c'_j = c_j` otherwise, and
+        the :math:`\tilde{t}_k^{(j)}` of
+        :meth:`ChebyshevPolynomials.coeff_matrix`.
+
+        Parameters
+        ----------
+        n : int
+            Order of the approximation.
+
+        Returns
+        -------
+        np.ndarray
+            :math:`\bar{c}_0, \dots, \bar{c}_n`, of shape ``(n+1,)``.
+
+        Raises
+        ------
+        ValueError
+            If the :math:`\tilde{t}_k^{(j)}` overflow.
+
+        Notes
+        -----
+        The sum in powers of :math:`a(x)` loses precision fast as
+        :math:`n` grows. For :math:`f(x) = e^{-x}/(1 + e^{(x-1.5)/0.2})`
+        with the map ``'exp'`` on :math:`[0.5, \infty)`, it differs from
+        :meth:`eval` by up to 7e-13 at :math:`n = 10`, 2e-7 at
+        :math:`n = 20`, and 0.2 at :math:`n = 30`, for
+        :math:`0.5 \leq x \leq 4`. To evaluate :math:`f_n`, use
+        :meth:`eval`.
+        """
         c = self.coeff(n)
         c = np.concatenate([[c[0]/2], c[1:]])
         tn_mat = self.chebpol.coeff_matrix(n).T
@@ -292,9 +800,31 @@ class ChebyshevApprox:
         return cbar
 
     def eval(self, n: int, x: float | np.ndarray) -> float | np.ndarray:
-        """
-        Evaluate the Chebyshev approximation of order n of the function
-        func at the points x.
+        r"""
+        Evaluate the Chebyshev approximation of order n at the points x.
+
+        The approximation of ``func``,
+
+        .. math::
+
+            f_n(x) = \frac{c_0}{2} + \sum_{k=1}^n c_k\, \tilde{T}_k(x).
+
+        Parameters
+        ----------
+        n : int
+            Order of the approximation.
+        x : float or np.ndarray
+            Points in :math:`[a, b]`.
+
+        Returns
+        -------
+        float or np.ndarray
+            :math:`f_n(x)`, of the shape of ``x``.
+
+        Raises
+        ------
+        ValueError
+            If any ``x`` lies outside :math:`[a, b]`.
         """
         x = np.asarray(x)
         if not np.all((self.a <= x) & (x <= self.b)):
@@ -306,4 +836,24 @@ class ChebyshevApprox:
         return sum(ck*Tk for ck, Tk in zip(coeff, Tn))
 
     def diff_function(self, n: int, x: float | np.ndarray) -> float | np.ndarray:
+        r"""
+        Error of the approximation of order n at the points x.
+
+        Parameters
+        ----------
+        n : int
+            Order of the approximation.
+        x : float or np.ndarray
+            Points in :math:`[a, b]`, passed to ``func`` as they are.
+
+        Returns
+        -------
+        float or np.ndarray
+            :math:`f(x) - f_n(x)`, of the shape of ``x``.
+
+        Raises
+        ------
+        ValueError
+            If any ``x`` lies outside :math:`[a, b]`.
+        """
         return self.func_internal(x) - self.eval(n, x)
