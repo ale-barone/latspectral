@@ -2,7 +2,8 @@ import warnings
 
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
+from scipy.special import eval_chebyt
 
 from latspectral.polynomials import _maps
 from latspectral.polynomials import chebyshev as ch
@@ -77,3 +78,32 @@ def test_empty_interval(map_id, a, b):
 def test_lin_map_infinite_interval():
     with pytest.raises(ValueError, match="finite b"):
         ch.ChebyshevPolynomials(0.5, np.inf, "lin")
+
+
+@pytest.mark.parametrize("a, b, map_id", INTERVALS)
+def test_polynomial_inside(a, b, map_id):
+    chebpol = ch.ChebyshevPolynomials(a, b, map_id)
+    # The ends, as extrema gives them, and the points project uses.
+    x = chebpol.extrema(7)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chebpol.polynomial(3)(x)
+        chebpol.polynomial(3)(a)
+        chebpol.polynomial_list(3)(x)
+        chebpol.scalar_product(5, 5)
+
+
+@pytest.mark.parametrize("a, b, map_id", INTERVALS)
+def test_polynomial_outside(a, b, map_id):
+    chebpol = ch.ChebyshevPolynomials(a, b, map_id)
+    outside = [[a, a - 0.1], [np.nan, a]]
+    if np.isfinite(b):
+        outside.append([b + 0.1, a])
+    for x in map(np.array, outside):
+        expected = [eval_chebyt(k, chebpol.h(x)) for k in range(4)]
+        with pytest.warns(UserWarning, match=r"x lies outside the domain \["):
+            result = chebpol.polynomial(3)(x)
+        assert_array_equal(result, expected[3])
+        with pytest.warns(UserWarning, match=r"x lies outside the domain \["):
+            result = chebpol.polynomial_list(3)(x)
+        assert_array_equal(result, expected)

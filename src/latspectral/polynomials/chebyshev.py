@@ -8,6 +8,7 @@ with :math:`a(x) = x` (map ``'lin'``) or :math:`a(x) = e^{-x}` (map
 powers of :math:`a(x)`, these powers in terms of the polynomials, and
 the approximation of a function by a truncated Chebyshev series.
 """
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -239,6 +240,21 @@ class ChebyshevPolynomials:
             for k in range(n+1)
         ])
 
+    def _contains(self, x: float | np.ndarray) -> bool:
+        # Not x < a or x > b: nan is outside too.
+        return bool(np.all((self.a <= x) & (x <= self.b)))
+
+    def _warn_outside(self, x: float | np.ndarray) -> None:
+        # Outside [a, b] the polynomials are defined but not bounded by
+        # 1, and a mistake is likely: computed, with a warning. eval
+        # raises instead. stacklevel 3 points at the caller of the
+        # function returned by polynomial or polynomial_list.
+        if not self._contains(x):
+            warnings.warn(
+                f"x lies outside the domain [{self.a}, {self.b}]",
+                stacklevel=3,
+            )
+
     def _polynomial_fun(self, n: int, x: float | np.ndarray) -> float | np.ndarray:
         y = self.map.h(x)
         return eval_chebyt(n, y)
@@ -257,9 +273,11 @@ class ChebyshevPolynomials:
         callable
             The function :math:`x \mapsto \tilde{T}_n(x) = T_n(h(x))`,
             which returns a number or an array of the shape of ``x``.
-            It does not check that ``x`` lies in :math:`[a, b]`.
+            Outside :math:`[a, b]`, where :math:`|\tilde{T}_n|` can
+            exceed 1, it warns and computes all the same.
         """
         def polynomial_fun(x: float | np.ndarray) -> float | np.ndarray:
+            self._warn_outside(x)
             return self._polynomial_fun(n, x)
         return polynomial_fun
 
@@ -278,9 +296,11 @@ class ChebyshevPolynomials:
             The function
             :math:`x \mapsto [\tilde{T}_0(x), \dots, \tilde{T}_n(x)]`,
             which returns an array of shape ``(n+1, *np.shape(x))``.
-            It does not check that ``x`` lies in :math:`[a, b]`.
+            Outside :math:`[a, b]`, where :math:`|\tilde{T}_k|` can
+            exceed 1, it warns and computes all the same.
         """
         def polynomial_list_fun(x: float | np.ndarray) -> np.ndarray:
+            self._warn_outside(x)
             return np.array([self._polynomial_fun(k, x) for k in range(n+1)])
         return polynomial_list_fun
 
@@ -843,7 +863,7 @@ class ChebyshevApprox:
             If any ``x`` lies outside :math:`[a, b]`.
         """
         x = np.asarray(x)
-        if not np.all((self.a <= x) & (x <= self.b)):
+        if not self.chebpol._contains(x):
             raise ValueError(f"x must lie in [a, b] = [{self.a}, {self.b}].")
 
         coeff = self.coeff(n)
