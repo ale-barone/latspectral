@@ -30,6 +30,10 @@ The current implementation is the Chebyshev polynomial method. The
 package is built to take other reconstruction methods in the future:
 the kernels and the polynomial bases are shared, and each method lives
 in its own subpackage of ``latspectral.reconstruction``.
+The API reference documents each function; :doc:`the theory reference
+<theory/chebyshev/index>` explains the method.
+
+
 
 * :doc:`api/kernels`: smeared Heaviside steps, Dirac deltas and
   windows, the kernels :math:`K(\omega)`.
@@ -45,6 +49,12 @@ in its own subpackage of ``latspectral.reconstruction``.
    api/polynomials
    api/kernels
    api/reconstruction
+
+.. toctree::
+   :maxdepth: 2
+   :caption: THEORY reference
+
+   theory/chebyshev/index
 
 Indices
 =======

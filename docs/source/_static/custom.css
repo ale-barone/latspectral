@@ -2,3 +2,18 @@
 .rst-content p {
     text-align: justify;
 }
+
+/* The theme drops Sphinx's rule for equation numbers, which then sit
+   above the equation: put them on its right, vertically centred. */
+.rst-content div.math {
+    display: flex;
+    align-items: center;
+}
+.rst-content div.math > mjx-container {
+    flex: 1;
+    min-width: 0;
+}
+.rst-content div.math > span.eqno {
+    order: 1;
+    margin-left: 1em;
+}
