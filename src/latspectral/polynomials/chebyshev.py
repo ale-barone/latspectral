@@ -331,13 +331,29 @@ class ChebyshevPolynomials:
         np.ndarray
             The :math:`x_k`, of shape ``(n+1,)``: from :math:`a` to
             :math:`b` for the map ``'exp'``, from :math:`b` to
-            :math:`a` for ``'lin'``, up to rounding. For
-            :math:`b = \infty` the last one is ``inf``, and numpy warns
-            of a division by zero in the logarithm.
+            :math:`a` for ``'lin'``. The ends are exactly :math:`a` and
+            :math:`b`, ``inf`` for :math:`b = \infty`.
+
+        Raises
+        ------
+        ValueError
+            If ``n < 1``.
         """
-        extrema_standard = np.cos([k*np.pi/n for k in range(n+1)])
-        out = np.asarray(self.h_inv(extrema_standard))
-        return out
+        if n < 1:
+            raise ValueError(f"extrema needs n >= 1, got {n}.")
+        # h_inv(1) and h_inv(-1) give the ends only up to rounding,
+        # which can put them just outside [a, b]; for b = inf,
+        # h_inv(-1) also warns of log(0). So the ends are set exactly,
+        # and only the inner points computed.
+        extrema_standard = np.cos([k*np.pi/n for k in range(1, n)])
+        inner = np.asarray(self.h_inv(extrema_standard))
+        # x_0 is where h = 1: at a if h decreases (exp), at b if it
+        # increases (lin).
+        if self.map.der_h(self.a) < 0:
+            first, last = self.a, self.b
+        else:
+            first, last = self.b, self.a
+        return np.concatenate([[first], inner, [last]])
 
     @staticmethod
     def _weight_standard(y: float | np.ndarray) -> float | np.ndarray:

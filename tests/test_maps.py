@@ -1,9 +1,24 @@
+import warnings
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
 from latspectral.polynomials import _maps
 from latspectral.polynomials import chebyshev as ch
+
+INTERVALS = [
+    (0.5, np.inf, "exp"),
+    (0.3, np.inf, "exp"),
+    (0.5, 3.0, "exp"),
+    (0.5, 3.0, "lin"),
+    (-1.0, 1.0, "lin"),
+    (0.1, 7.3, "lin"),
+]
+
+# T_n(h(x)) at the ends, where its slope is n^2: up to 600 times the
+# rounding of h(x) for n < 25.
+TOL_EXTREMA = 1e-12
 
 
 def test_unknown_map():
@@ -23,12 +38,33 @@ def test_exp_map_infinite_interval():
         assert _maps.ExpMap(a, np.inf).B == -1
 
 
-@pytest.mark.filterwarnings("ignore:divide by zero:RuntimeWarning")
 def test_extrema_infinite_interval():
-    for a in np.arange(1, 400)/100:
-        extrema = ch.ChebyshevPolynomials(a, np.inf, "exp").extrema(10)
-        assert np.all(np.isfinite(extrema[:-1]))
-        assert extrema[-1] == np.inf
+    # The last extremum is set, not computed as log(0) with a warning.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for a in np.arange(1, 400)/100:
+            extrema = ch.ChebyshevPolynomials(a, np.inf, "exp").extrema(10)
+            assert np.all(np.isfinite(extrema[:-1]))
+            assert extrema[-1] == np.inf
+
+
+# On lin [0.5, 3] h_inv(-1) is 0.4999999999999998, outside the interval.
+@pytest.mark.parametrize("a, b, map_id", INTERVALS)
+def test_extrema_ends(a, b, map_id):
+    chebpol = ch.ChebyshevPolynomials(a, b, map_id)
+    ends = [a, b] if map_id == "exp" else [b, a]
+    for n in range(1, 25):
+        extrema = chebpol.extrema(n)
+        assert extrema.shape == (n+1,)
+        assert list(extrema[[0, -1]]) == ends
+        assert np.all((a <= extrema) & (extrema <= b))
+        signs = (-1.0)**np.arange(n+1)
+        assert_allclose(chebpol.polynomial(n)(extrema), signs, rtol=0, atol=TOL_EXTREMA)
+
+
+def test_extrema_degree_zero():
+    with pytest.raises(ValueError, match="n >= 1, got 0"):
+        ch.ChebyshevPolynomials(0.5, 3.0, "lin").extrema(0)
 
 
 @pytest.mark.parametrize("map_id", ["exp", "lin"])

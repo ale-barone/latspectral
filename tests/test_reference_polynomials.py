@@ -40,7 +40,6 @@ def test_map(reference, name):
 
 
 @pytest.mark.parametrize("name", BASES)
-@pytest.mark.filterwarnings("ignore:divide by zero:RuntimeWarning")
 def test_polynomials(reference, name):
     chebpol = make_chebpol(reference, name)
     n = int(reference["degree"])
@@ -48,7 +47,6 @@ def test_polynomials(reference, name):
     assert_close(chebpol.coeff_matrix(n), reference[f"{name}_coeff_matrix"])
     assert_close(chebpol.polynomial_list(n)(reference["poly_x"]), reference[f"{name}_pol_list"])
     assert_close(chebpol.zeros(n), reference[f"{name}_zeros"])
-    # With b = inf the last extremum is infinite: log(0) is expected.
     assert_close(chebpol.extrema(n), reference[f"{name}_extrema"])
 
 
