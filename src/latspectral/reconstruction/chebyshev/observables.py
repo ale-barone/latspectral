@@ -1,19 +1,55 @@
+r"""
+Observables from the Chebyshev matrix elements.
+"""
 import numpy as np
 
 from latspectral.polynomials.chebyshev import ChebyshevApprox
 
 
-# The kernel K(omega) ~ c_0/2 + sum_{k>=1} c_k T_k(omega) integrated
-# over the spectral density of the normalised correlator, whose
-# moments are the matrix elements <T_k>, <T_0> = 1:
-#   c_0/2 + sum_{k>=1} c_k <T_k>.
-# approx is the ChebyshevApprox of K on the interval of the matrix
-# elements (Emin of the fit, a of the linear solver); its coeff gives
-# c_0 without the factor 1/2. cheb_matrix_elements is (N+1,) or
-# (1+n, N+1), k on the last axis; the result is a number or (1+n,).
-# No np.asarray, so labc's DataStats works without a wrapper and stays
-# a DataStats; the hints name arrays only.
 def observable(approx: ChebyshevApprox, cheb_matrix_elements: np.ndarray) -> float | np.ndarray:
+    r"""
+    Kernel integrated over the spectral density.
+
+    The kernel :math:`K(\omega) \approx c_0/2 + \sum_{k \geq 1} c_k
+    \tilde{T}_k(\omega)` integrated over the spectral density of the
+    normalised correlator, whose moments are the matrix elements
+    :math:`\langle \tilde{T}_k \rangle`,
+    :math:`\langle \tilde{T}_0 \rangle = 1`:
+
+    .. math::
+
+        \int d\omega\, \rho(\omega)\, K(\omega) \approx
+        \frac{c_0}{2} + \sum_{k=1}^N c_k \langle \tilde{T}_k \rangle.
+
+    Parameters
+    ----------
+    approx : ChebyshevApprox
+        Chebyshev approximation of :math:`K` on the interval of the
+        matrix elements: :math:`[E_\mathrm{min}, \infty)` of the fit,
+        :math:`[a, b]` of the linear solver, with the map ``'exp'``.
+        Its :meth:`~ChebyshevApprox.coeff` gives :math:`c_0` without
+        the factor 1/2, which is applied here.
+    cheb_matrix_elements : np.ndarray
+        :math:`\langle \tilde{T}_0 \rangle, \dots, \langle
+        \tilde{T}_N \rangle`, of shape ``(N+1,)`` or ``(1+n, N+1)``,
+        :math:`k` on the last axis; :math:`N` follows from it. labc's
+        ``DataStats`` works too.
+
+    Returns
+    -------
+    float or np.ndarray
+        The observable: a number for ``(N+1,)``, ``(1+n,)`` for
+        ``(1+n, N+1)``, a ``DataStats`` for a ``DataStats``.
+
+    Notes
+    -----
+    If :math:`|\langle \tilde{T}_k \rangle| \leq 1` for every
+    :math:`k`, as for a non-negative spectral density with no weight
+    below the interval, the truncation at :math:`N` changes the
+    observable by at most :math:`\sum_{k > N} |c_k|`.
+    """
+    # No np.asarray, so labc's DataStats works without a wrapper and
+    # stays a DataStats; the hints name arrays only.
     # N from the last axis. DataStats has no shape; its len is the
     # number of <T_k>.
     if hasattr(cheb_matrix_elements, 'shape'):

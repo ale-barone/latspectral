@@ -1,3 +1,13 @@
+r"""
+Fit of the Chebyshev matrix elements to a correlator.
+
+The matrix elements :math:`\langle \tilde{T}_k \rangle` are fitted to
+the correlator with the bound
+:math:`|\langle \tilde{T}_k \rangle| \leq 1` built in: each is
+:func:`erf_wrapper` of a parameter with a Gaussian prior, which makes
+the prior on :math:`\langle \tilde{T}_k \rangle` flat on
+:math:`(-1, 1)`.
+"""
 import hashlib
 import warnings
 
@@ -9,8 +19,23 @@ from scipy.special import erf
 from latspectral.polynomials import chebyshev as ch
 
 
-# sha256 rather than hash(), which Python salts anew in every process.
 def seed_from_string(s: str) -> int:
+    """
+    Seed for a random generator from a string.
+
+    Parameters
+    ----------
+    s : str
+        Any string, e.g. the name of a channel.
+
+    Returns
+    -------
+    int
+        The first 4 bytes of the SHA-256 hash of ``s``, an integer in
+        :math:`[0, 2^{32})`: the same in every process.
+    """
+    # sha256 rather than hash(), which Python salts anew in every
+    # process.
     return int.from_bytes(hashlib.sha256(s.encode("utf-8")).digest()[:4], "big")
 
 
@@ -55,15 +80,55 @@ def _draw_priors(
     return rng.normal(scale=width, size=(num_bins, N))
 
 
-# 2 Phi(x/sigma) - 1, with Phi the cumulative normal distribution: it
-# maps the Gaussian prior N(0, sigma^2) on x to the flat prior on
-# (-1, 1).
 def erf_wrapper(x: np.ndarray, sigma: float = 1) -> np.ndarray:
+    r"""
+    Map from a Gaussian prior to a flat prior on (-1, 1).
+
+    .. math::
+
+        g(x) = \mathrm{erf}\frac{x}{\sigma\sqrt{2}}
+        = 2\Phi\left(\frac{x}{\sigma}\right) - 1,
+
+    with :math:`\Phi` the cumulative normal distribution: it maps the
+    Gaussian prior :math:`N(0, \sigma^2)` on :math:`x` to the flat
+    prior on :math:`(-1, 1)`.
+
+    Parameters
+    ----------
+    x : np.ndarray
+        Parameters of the fit.
+    sigma : float, optional
+        Width :math:`\sigma` of their prior. Default 1.
+
+    Returns
+    -------
+    np.ndarray
+        :math:`g(x)`, in :math:`[-1, 1]`, of the shape of ``x``.
+    """
     return erf(x/(sigma*np.sqrt(2)))
 
 
-# d erf_wrapper(x)/d x = sqrt(2/pi)/sigma exp(-x^2/(2 sigma^2))
 def erf_wrapper_derivative(x: np.ndarray, sigma: float = 1) -> np.ndarray:
+    r"""
+    Derivative of :func:`erf_wrapper`.
+
+    .. math::
+
+        g'(x) = \frac{1}{\sigma}\sqrt{\frac{2}{\pi}}\,
+        e^{-x^2/(2\sigma^2)}.
+
+    Parameters
+    ----------
+    x : np.ndarray
+        Parameters of the fit.
+    sigma : float, optional
+        Width :math:`\sigma` of their prior. Default 1.
+
+    Returns
+    -------
+    np.ndarray
+        :math:`g'(x)`, of the shape of ``x``.
+    """
     return np.sqrt(2/np.pi)/sigma*np.exp(-x**2/(2*sigma**2))
 
 
@@ -77,6 +142,108 @@ def fit_cheb_matrix_elements(
     resampling: str = 'bootstrap',
     jac: str = 'analytic',
 ) -> np.ndarray:
+    r"""
+    Fit the Chebyshev matrix elements, bounded by 1, to a correlator.
+
+    For a normalised correlator
+    :math:`C(t) = \int d\omega\, \rho(\omega)\, e^{-\omega t}`,
+    :math:`C(0) = 1`, the matrix elements are
+    :math:`\langle \tilde{T}_k \rangle = \int d\omega\, \rho(\omega)\,
+    \tilde{T}_k(\omega)`, with :math:`\tilde{T}_k` the Chebyshev
+    polynomials on :math:`[E_\mathrm{min}, \infty)` with the map
+    ``'exp'``. From :math:`e^{-\omega t} = \sum_k a_k^{(t)}
+    \tilde{T}_k(\omega)` (:meth:`ChebyshevPower.coeff_matrix
+    <latspectral.polynomials.chebyshev.ChebyshevPower.coeff_matrix>`),
+
+    .. math::
+
+        C(t) = \sum_{k=0}^N a_k^{(t)} \langle \tilde{T}_k \rangle,
+        \qquad \langle \tilde{T}_0 \rangle = 1,
+
+    fitted to the data at :math:`t = 1, \dots, N` with
+    :math:`\langle \tilde{T}_k \rangle = g(\tau_k)`, :math:`g` the
+    :func:`erf_wrapper` with :math:`\sigma = 1`, by minimising
+
+    .. math::
+
+        \chi^2 = (C - d)^T \mathrm{cov}^{-1} (C - d)
+        + \sum_{k=1}^N \frac{(\tau_k - \mu_k)^2}{\sigma^2}
+
+    over the :math:`\tau_k`. The prior on each
+    :math:`\langle \tilde{T}_k \rangle` is flat on :math:`(-1, 1)`.
+
+    Parameters
+    ----------
+    corr : np.ndarray
+        Correlator at :math:`t = 0, 1, \dots, T - 1`, of shape ``(T,)``,
+        or ``(1+n, T)`` with the central value in row 0 and ``n``
+        bootstrap or jackknife samples below. Normalised:
+        ``corr[..., 0] == 1`` in every row.
+    cov : np.ndarray
+        Covariance of ``corr``, of shape ``(T, T)``, as labc's
+        ``corr.cov``. Only the block of :math:`t = 1, \dots, N` is used,
+        the same for every row; it must be positive definite.
+    N : int, optional
+        Highest degree fitted, at most ``T - 1``. Default ``T - 1``.
+    Emin : float, optional
+        Lower end :math:`E_\mathrm{min}` of the spectral density, in
+        lattice units. Default 0.
+    seed : int or str or None, optional
+        Seed of the prior centres of the samples: a string, e.g. the
+        name of the channel, is turned into one by
+        :func:`seed_from_string`. ``None``, the default, draws new
+        centres at every call.
+    resampling : str, optional
+        ``'bootstrap'`` (default) or ``'jackknife'``, the resampling of
+        the samples in ``corr``. It sets the width of the prior centres.
+    jac : str, optional
+        ``'analytic'`` (default) for the exact Jacobian, or a
+        finite-difference scheme of
+        :func:`scipy.optimize.least_squares`, e.g. ``'2-point'`` or
+        ``'3-point'``.
+
+    Returns
+    -------
+    np.ndarray
+        :math:`\langle \tilde{T}_0 \rangle = 1, \langle \tilde{T}_1
+        \rangle, \dots, \langle \tilde{T}_N \rangle`: of shape
+        ``(N+1,)`` for ``corr`` of shape ``(T,)``, ``(1+n, N+1)`` for
+        ``(1+n, T)``, each row fitted to the same row of ``corr``.
+
+    Raises
+    ------
+    ValueError
+        If ``corr`` is not normalised, ``resampling`` is unknown, or the
+        coefficients :math:`a_k^{(t)}` overflow (for ``N`` of several
+        hundred).
+
+    Warns
+    -----
+    UserWarning
+        For jackknife samples: see Notes.
+
+    Notes
+    -----
+    The bound :math:`|\langle \tilde{T}_k \rangle| \leq 1` holds for a
+    non-negative spectral density with no weight below
+    :math:`E_\mathrm{min}`.
+
+    The central value has prior centres :math:`\mu_k = 0`. Each sample
+    has its own, drawn from :math:`N(0, \sigma^2)` for bootstrap and
+    :math:`N(0, \sigma^2/(n-1))` for jackknife, so that the error
+    formula of the resampling gives back :math:`\sigma` where the prior
+    dominates. Each sample is fitted with its data, its prior centres
+    and the same ``cov``.
+
+    The jackknife is linear error propagation: where the prior
+    dominates, it gives the slope of :math:`g` at 0,
+    :math:`\sqrt{2/\pi}`, instead of the standard deviation of the flat
+    prior, :math:`1/\sqrt{3}`, and so overestimates those errors by
+    38%. Bootstrap is preferred.
+
+    The minimum is found by :func:`scipy.optimize.least_squares` with
+    tolerances ``ftol``, ``xtol`` and ``gtol`` of 1e-12.
+    """
     # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
     corr = np.asarray(corr)
     # The fit sets <T_0> = 1: a correlator not normalised would give the
