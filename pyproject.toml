@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "latspectral"
 version = "0.1.0"
 description = "Reconstruction of smeared spectral densities from Euclidean correlators"
+readme = "README.md"
 authors = [
     { name = "Alessandro Barone" },
 ]
