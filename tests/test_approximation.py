@@ -68,6 +68,17 @@ def test_diff_function(basis, n):
     assert_allclose(app.diff_function(n, X[3]), exact[3], rtol=0, atol=TOL)
 
 
+def test_keyword_arguments(basis, kernel, kernel_args):
+    """Keyword arguments reach func, as positional ones do."""
+    chebpol, _ = basis
+    cut, sigma = kernel_args
+    expected = ch.ChebyshevApprox(chebpol, kernel, cut, sigma)
+    app = ch.ChebyshevApprox(chebpol, kernel, cut, sigma=sigma)
+    n = 6
+    assert_array_equal(app.coeff(n), expected.coeff(n))
+    assert_array_equal(app.diff_function(n, X), expected.diff_function(n, X))
+
+
 def count_projections(chebpol, monkeypatch):
     """The orders k of the calls to chebpol.project, as they come."""
     calls = []

@@ -56,6 +56,15 @@ def test_project_weight(basis, kernel, kernel_args, n):
     assert_allclose(result, exact, rtol=0, atol=TOL_WEIGHT)
 
 
+@pytest.mark.parametrize("n", range(3))
+def test_project_keyword_arguments(basis, kernel, kernel_args, n):
+    """Keyword arguments reach func, as positional ones do."""
+    chebpol, _ = basis
+    cut, sigma = kernel_args
+    expected = chebpol.project(n, kernel, cut, sigma)
+    assert chebpol.project(n, kernel, cut, sigma=sigma) == expected
+
+
 @pytest.mark.parametrize("n", [0, 1, 100, 400, 1000])
 def test_project_high_order(basis, generating_function, n):
     chebpol, _ = basis

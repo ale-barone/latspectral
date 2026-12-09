@@ -404,7 +404,13 @@ class ChebyshevPolynomials:
         """
         return self._weight_standard(self.h(x)) * np.abs(self.map.der_h(x))
 
-    def project(self, n: int, func: Callable[..., float | np.ndarray], *func_args: Any) -> float:
+    def project(
+        self,
+        n: int,
+        func: Callable[..., float | np.ndarray],
+        *func_args: Any,
+        **func_kwargs: Any,
+    ) -> float:
         r"""
         Projection of func on the polynomial of degree n.
 
@@ -424,10 +430,13 @@ class ChebyshevPolynomials:
         n : int
             Degree.
         func : callable
-            The function :math:`f`, called as ``func(x, *func_args)``
-            with one number ``x`` in :math:`[a, b]` at a time.
+            The function :math:`f`, called as
+            ``func(x, *func_args, **func_kwargs)`` with one number ``x``
+            in :math:`[a, b]` at a time.
         *func_args
             Further arguments of ``func``.
+        **func_kwargs
+            Keyword arguments of ``func``.
 
         Returns
         -------
@@ -436,7 +445,7 @@ class ChebyshevPolynomials:
             default tolerances.
         """
         def integrand(theta: float) -> float:
-            return func(self.h_inv(np.cos(theta)), *func_args) * np.cos(n*theta)
+            return func(self.h_inv(np.cos(theta)), *func_args, **func_kwargs) * np.cos(n*theta)
 
         # The default limit, 50 subdivisions, is too low for the
         # oscillations of cos(n*theta) at large n.
@@ -711,11 +720,14 @@ class ChebyshevApprox:
     chebpol : ChebyshevPolynomials
         The polynomials.
     func : callable
-        The function :math:`f`, called as ``func(x, *func_args)``: with
-        one number ``x`` at a time by :meth:`coeff`, and with ``x`` as
-        given to :meth:`diff_function`.
+        The function :math:`f`, called as
+        ``func(x, *func_args, **func_kwargs)``: with one number ``x`` at
+        a time by :meth:`coeff`, and with ``x`` as given to
+        :meth:`diff_function`.
     *func_args
         Further arguments of ``func``.
+    **func_kwargs
+        Keyword arguments of ``func``.
 
     Attributes
     ----------
@@ -724,7 +736,8 @@ class ChebyshevApprox:
     a, b : float
         Ends of the interval, those of ``chebpol``.
     func_internal : callable
-        :math:`f` as a function of ``x`` alone, ``func(x, *func_args)``.
+        :math:`f` as a function of ``x`` alone,
+        ``func(x, *func_args, **func_kwargs)``.
     """
 
     def __init__(
@@ -732,13 +745,14 @@ class ChebyshevApprox:
         chebpol: ChebyshevPolynomials,
         func: Callable[..., float | np.ndarray],
         *func_args: Any,
+        **func_kwargs: Any,
     ) -> None:
         self.chebpol = chebpol
         self.a = self.chebpol.a
         self.b = self.chebpol.b
 
         def func_internal(x: float | np.ndarray) -> float | np.ndarray:
-            return func(x, *func_args)
+            return func(x, *func_args, **func_kwargs)
         self.func_internal = func_internal
 
         # c_0, c_1, ... computed so far. Each c_k is its own integral,
