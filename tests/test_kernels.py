@@ -144,6 +144,7 @@ def test_heaviside(center):
     """theta(x - center), theta(0) = 1 as in the original step_unit."""
     x = center + np.array([-1.0, 0.0, 1.0])
     assert_array_equal(heaviside.heaviside(x, center), [0, 1, 1])
+    assert_array_equal(heaviside.heaviside(x, center, reverse=True), [1, 1, 0])
     assert_array_equal(heaviside.heaviside(X, center), heaviside.heaviside(X - center))
     assert not isinstance(heaviside.heaviside(1.0, center), np.ndarray)
     assert heaviside.heaviside(X.reshape(9, 9), center).shape == (9, 9)
@@ -163,6 +164,34 @@ def test_center(name, center):
         assert_array_equal(func(X, SIGMA, center=center), func(X, SIGMA, center))
     assert step(center, SIGMA, center) == 0.5
     assert_array_equal(step(-X, SIGMA, -center), step(center - X, SIGMA))
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("center", CENTERS)
+def test_reverse(name, center):
+    """
+    reverse=True is the step falling at center, f(-x, sigma, -center),
+    exactly, also with sigma = 0 and through heaviside_smeared: 1 - f
+    with the precision of its tail, 1/2 at center, or 1 for sigma = 0.
+    By keyword only.
+    """
+    _, step, _ = functions(name)
+    for sigma in (SIGMA, 0):
+        expected = step(-X, sigma, -center)
+        assert_array_equal(step(X, sigma, center, reverse=True), expected)
+        assert_array_equal(
+            heaviside_smeared(X, sigma, center, smearing=name, reverse=True),
+            expected,
+        )
+        assert_array_equal(step(X, sigma, center, reverse=False), step(X, sigma, center))
+    reversed_step = step(X, SIGMA, center, reverse=True)
+    assert_allclose(reversed_step, 1 - step(X, SIGMA, center), rtol=0, atol=1e-15)
+    assert step(center, SIGMA, center, reverse=True) == 0.5
+    assert step(center, 0, center, reverse=True) == 1
+    tail = step(Y_TAIL*SIGMA, SIGMA, reverse=True)
+    assert_allclose(tail, TAILS[name](Y_TAIL), rtol=TOL_TAIL, atol=0)
+    with pytest.raises(TypeError):
+        step(X, SIGMA, center, True)
 
 
 # arXiv:2111.12774, eq. (19), as written there.

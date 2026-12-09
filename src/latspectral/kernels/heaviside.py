@@ -12,10 +12,12 @@ about :math:`x_0` with width :math:`\sigma`:
     f(x_0) = \frac{1}{2}, \qquad f(x_0 - y) = 1 - f(x_0 + y).
 
 ``sigma = 0`` gives :func:`heaviside` itself, with
-:math:`\theta(0) = 1` although the limit there is 1/2. ``sigma < 0``
-is not a step falling at :math:`x_0`: that is
-``f(-x, sigma, -center)``. The formulas keep the relative precision
-of the tail where :math:`f` is close to 0.
+:math:`\theta(0) = 1` although the limit there is 1/2.
+``reverse=True`` gives the step falling at :math:`x_0`, 1 below it
+and 0 above: ``f(x, sigma, center, reverse=True)`` is
+``f(-x, sigma, -center)``, exactly. ``sigma < 0`` is not a falling
+step. The formulas keep the relative precision of the tail where
+:math:`f` is close to 0, also for the falling step.
 """
 import numpy as np
 from scipy.special import expit, ndtr, stdtr
@@ -27,7 +29,18 @@ from latspectral.kernels._checks import check_sigma, pick_smearing
 # times more per call: quad calls a kernel with one number at a time.
 
 
-def heaviside(x: float | np.ndarray, center: float = 0) -> float | np.ndarray:
+def _distance(x: float | np.ndarray, center: float, reverse: bool) -> float | np.ndarray:
+    # center - x is exactly -(x - center), so the falling step is the
+    # rising one mirrored, with no 1 - f that would lose its tail.
+    return center - x if reverse else x - center
+
+
+def heaviside(
+    x: float | np.ndarray,
+    center: float = 0,
+    *,
+    reverse: bool = False,
+) -> float | np.ndarray:
     r"""
     Heaviside step, :math:`\theta(x - x_0)`, with :math:`\theta(0) = 1`.
 
@@ -37,19 +50,25 @@ def heaviside(x: float | np.ndarray, center: float = 0) -> float | np.ndarray:
         Points.
     center : float, optional
         Position :math:`x_0` of the step. Default 0.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`,
+        :math:`\theta(x_0 - x)`. Default False.
 
     Returns
     -------
     float or np.ndarray
-        1 for :math:`x \geq x_0`, 0 otherwise, of the shape of ``x``.
+        1 for :math:`x \geq x_0`, or :math:`x \leq x_0` with
+        ``reverse``, 0 otherwise, of the shape of ``x``.
     """
-    return np.heaviside(x - center, 1.0)
+    return np.heaviside(_distance(x, center, reverse), 1.0)
 
 
 def heaviside_smeared_logistic(
     x: float | np.ndarray,
     sigma: float,
     center: float = 0,
+    *,
+    reverse: bool = False,
 ) -> float | np.ndarray:
     r"""
     Heaviside step smeared with the logistic distribution.
@@ -72,11 +91,15 @@ def heaviside_smeared_logistic(
         Width :math:`\sigma \geq 0`; 0 gives :func:`heaviside`.
     center : float, optional
         Position :math:`x_0` of the step. Default 0.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`, :math:`1 - f(x)`,
+        with the precision of its tail. Default False.
 
     Returns
     -------
     float or np.ndarray
-        :math:`f(x)`, of the shape of ``x``.
+        :math:`f(x)`, or :math:`1 - f(x)` with ``reverse``, of the
+        shape of ``x``.
 
     Raises
     ------
@@ -85,14 +108,16 @@ def heaviside_smeared_logistic(
     """
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
-        return heaviside(x, center)
-    return expit((x - center)/sigma)
+        return heaviside(x, center, reverse=reverse)
+    return expit(_distance(x, center, reverse)/sigma)
 
 
 def heaviside_smeared_gaussian(
     x: float | np.ndarray,
     sigma: float,
     center: float = 0,
+    *,
+    reverse: bool = False,
 ) -> float | np.ndarray:
     r"""
     Heaviside step smeared with the normal distribution.
@@ -112,11 +137,15 @@ def heaviside_smeared_gaussian(
         Width :math:`\sigma \geq 0`; 0 gives :func:`heaviside`.
     center : float, optional
         Position :math:`x_0` of the step. Default 0.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`, :math:`1 - f(x)`,
+        with the precision of its tail. Default False.
 
     Returns
     -------
     float or np.ndarray
-        :math:`f(x)`, of the shape of ``x``.
+        :math:`f(x)`, or :math:`1 - f(x)` with ``reverse``, of the
+        shape of ``x``.
 
     Raises
     ------
@@ -125,14 +154,16 @@ def heaviside_smeared_gaussian(
     """
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
-        return heaviside(x, center)
-    return ndtr((x - center)/sigma)
+        return heaviside(x, center, reverse=reverse)
+    return ndtr(_distance(x, center, reverse)/sigma)
 
 
 def heaviside_smeared_cauchy0(
     x: float | np.ndarray,
     sigma: float,
     center: float = 0,
+    *,
+    reverse: bool = False,
 ) -> float | np.ndarray:
     r"""
     Heaviside step smeared with the Cauchy distribution.
@@ -153,11 +184,15 @@ def heaviside_smeared_cauchy0(
         Width :math:`\sigma \geq 0`; 0 gives :func:`heaviside`.
     center : float, optional
         Position :math:`x_0` of the step. Default 0.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`, :math:`1 - f(x)`,
+        with the precision of its tail. Default False.
 
     Returns
     -------
     float or np.ndarray
-        :math:`f(x)`, of the shape of ``x``.
+        :math:`f(x)`, or :math:`1 - f(x)` with ``reverse``, of the
+        shape of ``x``.
 
     Raises
     ------
@@ -166,10 +201,10 @@ def heaviside_smeared_cauchy0(
     """
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
-        return heaviside(x, center)
+        return heaviside(x, center, reverse=reverse)
     # As written, the tail x -> -inf would subtract two numbers close
     # to 1/2; arctan2 gives the same function without it.
-    return np.arctan2(1, (center - x)/sigma)/np.pi
+    return np.arctan2(1, -_distance(x, center, reverse)/sigma)/np.pi
 
 
 # The Student t distribution with nu degrees of freedom at
@@ -177,17 +212,25 @@ def heaviside_smeared_cauchy0(
 # As written, their tail x -> -inf would subtract two numbers close to
 # 1/2; stdtr does not. Not for cauchy0, nu = 1: there stdtr is off by
 # up to 2e-9 near 0 (scipy 1.17).
-def _student_t(nu: int, x: float | np.ndarray, sigma: float, center: float) -> float | np.ndarray:
+def _student_t(
+    nu: int,
+    x: float | np.ndarray,
+    sigma: float,
+    center: float,
+    reverse: bool,
+) -> float | np.ndarray:
     check_sigma(sigma, allow_zero=True)
     if sigma == 0:
-        return heaviside(x, center)
-    return stdtr(nu, np.sqrt(nu)*(x - center)/sigma)
+        return heaviside(x, center, reverse=reverse)
+    return stdtr(nu, np.sqrt(nu)*_distance(x, center, reverse)/sigma)
 
 
 def heaviside_smeared_cauchy1(
     x: float | np.ndarray,
     sigma: float,
     center: float = 0,
+    *,
+    reverse: bool = False,
 ) -> float | np.ndarray:
     r"""
     Heaviside step smeared with the cauchy1 density.
@@ -211,24 +254,30 @@ def heaviside_smeared_cauchy1(
         Width :math:`\sigma \geq 0`; 0 gives :func:`heaviside`.
     center : float, optional
         Position :math:`x_0` of the step. Default 0.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`, :math:`1 - f(x)`,
+        with the precision of its tail. Default False.
 
     Returns
     -------
     float or np.ndarray
-        :math:`f(x)`, of the shape of ``x``.
+        :math:`f(x)`, or :math:`1 - f(x)` with ``reverse``, of the
+        shape of ``x``.
 
     Raises
     ------
     ValueError
         If ``sigma`` is negative or nan.
     """
-    return _student_t(3, x, sigma, center)
+    return _student_t(3, x, sigma, center, reverse)
 
 
 def heaviside_smeared_cauchy2(
     x: float | np.ndarray,
     sigma: float,
     center: float = 0,
+    *,
+    reverse: bool = False,
 ) -> float | np.ndarray:
     r"""
     Heaviside step smeared with the cauchy2 density.
@@ -252,18 +301,22 @@ def heaviside_smeared_cauchy2(
         Width :math:`\sigma \geq 0`; 0 gives :func:`heaviside`.
     center : float, optional
         Position :math:`x_0` of the step. Default 0.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`, :math:`1 - f(x)`,
+        with the precision of its tail. Default False.
 
     Returns
     -------
     float or np.ndarray
-        :math:`f(x)`, of the shape of ``x``.
+        :math:`f(x)`, or :math:`1 - f(x)` with ``reverse``, of the
+        shape of ``x``.
 
     Raises
     ------
     ValueError
         If ``sigma`` is negative or nan.
     """
-    return _student_t(5, x, sigma, center)
+    return _student_t(5, x, sigma, center, reverse)
 
 
 _SMEARED = {
@@ -281,12 +334,13 @@ def heaviside_smeared(
     center: float = 0,
     *,
     smearing: str,
+    reverse: bool = False,
 ) -> float | np.ndarray:
     r"""
     Heaviside step smeared with the scheme named by smearing.
 
-    ``heaviside_smeared(x, sigma, center, smearing='X')`` is
-    ``heaviside_smeared_X(x, sigma, center)``.
+    ``heaviside_smeared(x, sigma, center, smearing='X', reverse=r)``
+    is ``heaviside_smeared_X(x, sigma, center, reverse=r)``.
 
     Parameters
     ----------
@@ -300,6 +354,8 @@ def heaviside_smeared(
         ``'logistic'``, ``'gaussian'``, ``'cauchy0'``, ``'cauchy1'`` or
         ``'cauchy2'``. Keyword only and without a default, so that
         every call names its scheme.
+    reverse : bool, optional
+        If True, the step falling at :math:`x_0`. Default False.
 
     Returns
     -------
@@ -312,4 +368,4 @@ def heaviside_smeared(
         If ``smearing`` names no scheme, or ``sigma`` is negative or
         nan.
     """
-    return pick_smearing(_SMEARED, smearing)(x, sigma, center)
+    return pick_smearing(_SMEARED, smearing)(x, sigma, center, reverse=reverse)
