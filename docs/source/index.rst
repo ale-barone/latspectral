@@ -56,6 +56,13 @@ The API reference documents each function; :doc:`the theory reference
 
    theory/chebyshev/index
 
+.. toctree::
+   :maxdepth: 2
+   :caption: Examples
+
+   examples/polynomials
+   examples/reconstruction
+
 Indices
 =======
 

@@ -5,7 +5,9 @@
 # The package is imported as installed, so there is no sys.path line.
 # Options: https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import shutil
 from importlib import metadata
+from pathlib import Path
 
 project = 'LatSpectral'
 author = 'Alessandro Barone'
@@ -18,6 +20,7 @@ extensions = [
     'sphinx.ext.intersphinx',
     'sphinx.ext.mathjax',
     'numpydoc',
+    'myst_nb',
 ]
 
 # Links to the documentation of other packages.
@@ -51,6 +54,20 @@ nitpicky = True
 # signatures: the Parameters sections give the types.
 autodoc_member_order = 'bysource'
 autodoc_typehints = 'none'
+
+# Example notebooks. examples/ is at the root of the repository,
+# outside the source directory, so each build copies it here (the
+# copy is not tracked). myst-nb runs the notebooks again: the pages
+# show fresh outputs, and an error in a cell fails the build.
+EXAMPLES = Path(__file__).resolve().parents[2] / 'examples'
+EXAMPLES_COPY = Path(__file__).resolve().parent / 'examples'
+shutil.rmtree(EXAMPLES_COPY, ignore_errors=True)
+shutil.copytree(EXAMPLES, EXAMPLES_COPY, ignore=shutil.ignore_patterns('.ipynb_checkpoints'))
+nb_execution_mode = 'force'
+nb_execution_raise_on_error = True
+nb_execution_timeout = 300
+# $...$ and $$...$$ in the Markdown cells.
+myst_enable_extensions = ['dollarmath']
 
 html_theme = 'sphinx_rtd_theme'
 

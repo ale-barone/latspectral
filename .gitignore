@@ -4,3 +4,5 @@ build/
 dist/
 .pytest_cache/
 .ruff_cache/
+# Copied from examples/ at each documentation build
+docs/source/examples/
