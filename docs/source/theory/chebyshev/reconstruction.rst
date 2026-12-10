@@ -68,14 +68,15 @@ For a correlator between the states :math:`|\phi_\mu\rangle` and
 :math:`\rho_{\mu\nu}(\omega) = \langle \phi_\mu | \delta(\hat{H} -
 \omega) | \phi_\nu \rangle`. With the states shifted in time,
 :math:`|\psi_\nu\rangle = e^{-\hat{H} t_0} |\phi_\nu\rangle`, the
+correlator is shifted in total by :math:`t_s \equiv 2t_0`. The
 observable is the expectation value of the kernel operator
-:math:`K(\hat{H}; t_0)`, where
-:math:`K(\omega; t_0) = e^{2\omega t_0} K(\omega)` compensates the
+:math:`K(\hat{H}; t_s)`, where
+:math:`K(\omega; t_s) = e^{\omega t_s} K(\omega)` compensates the
 shift and is expanded as above:
 
 .. math::
 
-   \langle \psi_\mu | K(\hat{H}; t_0) | \psi_\nu \rangle
+   \langle \psi_\mu | K(\hat{H}; t_s) | \psi_\nu \rangle
    = \frac{1}{2} \tilde{c}_0
    \langle \psi_\mu | \tilde{T}_0(\hat{H}) | \psi_\nu \rangle
    + \sum_{k=1}^N \tilde{c}_k
@@ -83,13 +84,13 @@ shift and is expanded as above:
 
 In order to exploit the bound :math:`|\tilde{T}_k(\omega)| \leq 1`,
 the terms are divided by the normalising factor
-:math:`\langle \psi_\mu | \psi_\nu \rangle = C_{\mu\nu}(2t_0)`. We
+:math:`\langle \psi_\mu | \psi_\nu \rangle = C_{\mu\nu}(t_s)`. We
 define
 
 .. math::
 
    \langle K \rangle_{\mu\nu} \equiv
-   \frac{\langle \psi_\mu | K(\hat{H}; t_0) | \psi_\nu \rangle}
+   \frac{\langle \psi_\mu | K(\hat{H}; t_s) | \psi_\nu \rangle}
    {\langle \psi_\mu | \psi_\nu \rangle}, \qquad
    \langle \tilde{T}_k \rangle_{\mu\nu} \equiv
    \frac{\langle \psi_\mu | \tilde{T}_k(\hat{H}) | \psi_\nu \rangle}
@@ -107,7 +108,7 @@ matrix elements, for which
    + \sum_{k=1}^N \tilde{c}_k \langle \tilde{T}_k \rangle_{\mu\nu}.
 
 The Chebyshev matrix elements are constructed from the lattice data
-using the correlator shifted by :math:`2t_0` and normalised in the
+using the correlator shifted by :math:`t_s` and normalised in the
 same way,
 
 .. math::
@@ -115,7 +116,7 @@ same way,
    \bar{C}_{\mu\nu}(t) \equiv
    \frac{\langle \psi_\mu | e^{-\hat{H} t} | \psi_\nu \rangle}
    {\langle \psi_\mu | \psi_\nu \rangle}
-   = \frac{C_{\mu\nu}(t + 2t_0)}{C_{\mu\nu}(2t_0)}.
+   = \frac{C_{\mu\nu}(t + t_s)}{C_{\mu\nu}(t_s)}.
 
 Recalling that a function of an operator can be written in terms of
 its eigenvalues,
