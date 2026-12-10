@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 
 from latspectral.reconstruction.chebyshev import linsys
 
@@ -8,6 +8,7 @@ from latspectral.reconstruction.chebyshev import linsys
 ENERGIES = np.array([0.7, 1.3, 2.1])
 WEIGHTS = np.array([0.5, 0.3, 0.2])
 N = 8
+TSHIFT = 3
 
 # The linear system is ill conditioned: at N = 8 the rounding of the
 # correlator gives errors of about 2e-11 in the matrix elements.
@@ -60,13 +61,51 @@ def test_check_correlator(linear_solver, exact):
 
 def test_normalisation(linear_solver, exact):
     correlator, _ = exact
-    with pytest.raises(ValueError, match="normalised"):
-        linear_solver.eval(2*correlator)
-    # One sample is enough.
-    data = np.tile(correlator, (4, 1))
-    data[2, 0] = 1 + 1e-15
-    with pytest.raises(ValueError, match="normalised"):
-        linear_solver.eval(data)
+    # Each row is normalised by its own C(0). Powers of 2 are exact in
+    # floating point: the result does not change at all.
+    data = correlator * 2.0**np.arange(4)[:, None]
+    expected = linear_solver.eval(np.tile(correlator, (4, 1)))
+    assert_array_equal(linear_solver.eval(data), expected)
+
+
+def test_tshift(linear_solver):
+    # Correlator at t = 0, ..., N + TSHIFT, not normalised.
+    t = np.arange(N+1+TSHIFT)
+    weights = 3.7*WEIGHTS
+    correlator = np.exp(-np.outer(t, ENERGIES)) @ weights
+    # rho_bar = rho exp(-omega t_s)/C(t_s)
+    weights_bar = weights*np.exp(-ENERGIES*TSHIFT)/correlator[TSHIFT]
+    exact = linear_solver.chebpol.polynomial_list(N)(ENERGIES) @ weights_bar
+
+    result = linear_solver.eval(correlator, tshift=TSHIFT)
+    assert result.shape == (N+1,)
+    assert_allclose(result, exact, rtol=0, atol=TOL)
+    assert_allclose(linear_solver.check_correlator(correlator, tshift=TSHIFT), 0, atol=TOL)
+
+    # Each row is shifted and normalised by its own C(t_s), as by hand.
+    rng = np.random.default_rng(1)
+    data = correlator * (1 + 0.01*rng.normal(size=(5, N+1+TSHIFT)))
+    data_bar = data[:, TSHIFT:]/data[:, TSHIFT:TSHIFT+1]
+    assert_array_equal(linear_solver.eval(data, tshift=TSHIFT), linear_solver.eval(data_bar))
+    assert_array_equal(
+        linear_solver.check_correlator(data, tshift=TSHIFT),
+        linear_solver.check_correlator(data_bar),
+    )
+
+
+def test_tshift_input(linear_solver, exact):
+    correlator, _ = exact
+    for tshift in (-1, N+1, 1.0):
+        with pytest.raises(ValueError, match="tshift"):
+            linear_solver.eval(correlator, tshift=tshift)
+    # Zero or not finite at tshift: one sample is enough.
+    for value in (0, np.nan, np.inf):
+        data = np.tile(correlator, (4, 1))
+        data[2, 1] = value
+        with pytest.raises(ValueError, match="non-zero at tshift"):
+            linear_solver.eval(data, tshift=1)
+        with pytest.raises(ValueError, match="non-zero at tshift"):
+            linear_solver.check_correlator(data, tshift=1)
 
 
 # With N+1 samples the matrix is square: a product over the wrong axis

@@ -7,23 +7,28 @@ bound imposed on them.
 import numpy as np
 
 from latspectral.polynomials import chebyshev as ch
+from latspectral.reconstruction.chebyshev.fit import _normalise
 
 
 class ChebyshevLinearSolver:
     r"""
     Chebyshev matrix elements of a correlator, by a linear solve.
 
-    For a normalised correlator
-    :math:`C(t) = \int d\omega\, \rho(\omega)\, e^{-\omega t}`,
-    :math:`C(0) = 1`, and the Chebyshev polynomials
+    For the correlator
+    :math:`C(t) = \int d\omega\, \rho(\omega)\, e^{-\omega t}`, shifted
+    by :math:`t_s` and normalised,
+    :math:`\bar{C}(t) = C(t + t_s)/C(t_s)
+    = \int d\omega\, \bar{\rho}(\omega)\, e^{-\omega t}` with
+    :math:`\bar{\rho}(\omega) = \rho(\omega)\, e^{-\omega t_s}/C(t_s)`,
+    and the Chebyshev polynomials
     :math:`\tilde{T}_k(\omega) = \sum_{t=0}^k \tilde{t}_t^{(k)}
     e^{-\omega t}` on :math:`[a, b]` with the map ``'exp'``,
 
     .. math::
 
         \langle \tilde{T}_k \rangle
-        = \int d\omega\, \rho(\omega)\, \tilde{T}_k(\omega)
-        = \sum_{t=0}^k \tilde{t}_t^{(k)} C(t).
+        = \int d\omega\, \bar{\rho}(\omega)\, \tilde{T}_k(\omega)
+        = \sum_{t=0}^k \tilde{t}_t^{(k)} \bar{C}(t).
 
     Unlike :func:`fit_cheb_matrix_elements <.fit_cheb_matrix_elements>`,
     it imposes no bound: with noisy data
@@ -52,38 +57,39 @@ class ChebyshevLinearSolver:
         self.chebpol = ch.ChebyshevPolynomials(a, b, 'exp')
         self.chebpower = ch.ChebyshevPower(self.chebpol)
 
-    def eval(self, correlator: np.ndarray) -> np.ndarray:
+    def eval(self, correlator: np.ndarray, *, tshift: int = 0) -> np.ndarray:
         r"""
         Chebyshev matrix elements of a correlator.
 
         Parameters
         ----------
         correlator : np.ndarray
-            Correlator at :math:`t = 0, 1, \dots, T - 1`, of shape
-            ``(T,)``, or ``(1+n, T)`` with the central value in row 0
-            and ``n`` samples below. Normalised:
-            ``correlator[..., 0] == 1`` in every row.
+            Correlator :math:`C(t)` at :math:`t = 0, 1, \dots, T - 1`,
+            of shape ``(T,)``, or ``(1+n, T)`` with the central value
+            in row 0 and ``n`` samples below. It need not be
+            normalised: each row is shifted and normalised by its own
+            :math:`C(t_s)`.
+        tshift : int, optional
+            The shift :math:`t_s = 2t_0`, a number of time slices in
+            ``[0, T)``. Default 0, for :math:`\bar{C}(t) = C(t)/C(0)`.
 
         Returns
         -------
         np.ndarray
             :math:`\langle \tilde{T}_0 \rangle = 1, \dots,
-            \langle \tilde{T}_{T-1} \rangle`, of the shape of
-            ``correlator``.
+            \langle \tilde{T}_{T-1-t_s} \rangle`, of shape
+            ``(T - tshift,)`` or ``(1+n, T - tshift)``.
 
         Raises
         ------
         ValueError
-            If ``correlator`` is not normalised, or the coefficients
-            :math:`\tilde{t}_t^{(k)}` overflow (for ``T`` of a few
-            hundred).
+            If ``tshift`` is not an integer in ``[0, T)``,
+            ``correlator`` is zero or not finite at ``tshift`` in a
+            row, or the coefficients :math:`\tilde{t}_t^{(k)}` overflow
+            (for ``T`` of a few hundred).
         """
-        # As in the fit, <T_0> = 1. The solver is linear: a correlator
-        # not normalised would give all <T_k> times correlator[0].
-        if not np.all(np.asarray(correlator)[..., 0] == 1):
-            raise ValueError(
-                "correlator must be normalised: correlator[..., 0] == 1 in every sample.",
-            )
+        # As in the fit, <T_0> = 1, which matches Cbar(0) = 1.
+        correlator = _normalise(correlator, tshift)
         N = np.shape(correlator)[-1]-1
         # Inverse of chebpower.coeff_matrix(N), the matrix of the system
         coeff = self.chebpol.coeff_matrix(N)
@@ -101,7 +107,8 @@ class ChebyshevLinearSolver:
 
         .. math::
 
-            C(t) = \sum_{k=0}^t a_k^{(t)} \langle \tilde{T}_k \rangle.
+            \bar{C}(t) = \sum_{k=0}^t a_k^{(t)}
+            \langle \tilde{T}_k \rangle.
 
         Parameters
         ----------
@@ -113,8 +120,9 @@ class ChebyshevLinearSolver:
         Returns
         -------
         np.ndarray
-            :math:`C(t)` at :math:`t = 0, \dots, T - 1`, of the shape
-            of ``cheb_matrix_elements``.
+            The normalised correlator :math:`\bar{C}(t)` at
+            :math:`t = 0, \dots, T - 1`, of the shape of
+            ``cheb_matrix_elements``.
 
         Raises
         ------
@@ -130,15 +138,17 @@ class ChebyshevLinearSolver:
         self,
         correlator: np.ndarray,
         cheb_matrix_elements: np.ndarray | None = None,
+        *,
+        tshift: int = 0,
     ) -> np.ndarray:
         r"""
         Relative difference between a correlator and its reconstruction.
 
         .. math::
 
-            \frac{C'(t) - C(t)}{C'(t)},
+            \frac{\bar{C}'(t) - \bar{C}(t)}{\bar{C}'(t)},
 
-        with :math:`C'` from
+        with :math:`\bar{C}'` from
         :meth:`correlator_from_cheb_matrix_elements`, as labc's
         ``rel_diff``.
 
@@ -146,17 +156,27 @@ class ChebyshevLinearSolver:
         ----------
         correlator : np.ndarray
             Correlator :math:`C(t)`, of shape ``(T,)`` or ``(1+n, T)``.
+            It need not be normalised, as in :meth:`eval`.
         cheb_matrix_elements : np.ndarray, optional
-            At least :math:`T` matrix elements, of which the first
-            :math:`T` are used, e.g. from a fit. Default
-            ``self.eval(correlator)``, which checks the linear solve
-            itself.
+            At least ``T - tshift`` matrix elements, of which the first
+            ``T - tshift`` are used, e.g. from a fit with the same
+            ``tshift``. Default ``self.eval(correlator,
+            tshift=tshift)``, which checks the linear solve itself.
+        tshift : int, optional
+            The shift :math:`t_s`, as in :meth:`eval`. Default 0.
 
         Returns
         -------
         np.ndarray
-            The relative difference, of the shape of ``correlator``.
+            The relative difference, of shape ``(T - tshift,)`` or
+            ``(1+n, T - tshift)``.
+
+        Raises
+        ------
+        ValueError
+            As :meth:`eval`.
         """
+        correlator = _normalise(correlator, tshift)
         T = np.shape(correlator)[-1]
         if cheb_matrix_elements is None:
             cheb_matrix_elements = self.eval(correlator)

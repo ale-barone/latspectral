@@ -12,6 +12,7 @@ ENERGIES = np.array([0.7, 1.3, 2.1])
 WEIGHTS = np.array([0.5, 0.3, 0.2])
 EMIN = 0.5
 N = 8
+TSHIFT = 3
 
 # With relative errors of 1e-10 on the correlator, the fit is within
 # 4e-11 of the exact matrix elements at N = 8.
@@ -253,13 +254,61 @@ def test_resampling_input(resampled):
 
 def test_normalisation(resampled):
     correlator, cov = resampled
-    with pytest.raises(ValueError, match="normalised"):
-        fit.fit_cheb_matrix_elements(2*correlator[0], cov, Emin=EMIN)
-    # One sample is enough.
-    data = correlator.copy()
-    data[2, 0] = 1 + 1e-15
-    with pytest.raises(ValueError, match="normalised"):
-        fit.fit_cheb_matrix_elements(data, cov, Emin=EMIN)
+    # Each row is normalised by its own C(0). Powers of 2 are exact in
+    # floating point: the result does not change at all.
+    data = correlator * 2.0**np.arange(len(correlator))[:, None]
+    assert_array_equal(
+        fit.fit_cheb_matrix_elements(data, cov, Emin=EMIN, seed=0),
+        fit.fit_cheb_matrix_elements(correlator, cov, Emin=EMIN, seed=0),
+    )
+
+
+def test_tshift():
+    # Correlator at t = 0, ..., N + TSHIFT, not normalised.
+    t = np.arange(N+1+TSHIFT)
+    weights = 3.7*WEIGHTS
+    correlator = np.exp(-np.outer(t, ENERGIES)) @ weights
+    correlator_bar = correlator[TSHIFT:]/correlator[TSHIFT]
+    cov = np.diag((REL_ERR*correlator_bar)**2)
+    # rho_bar = rho exp(-omega t_s)/C(t_s)
+    weights_bar = weights*np.exp(-ENERGIES*TSHIFT)/correlator[TSHIFT]
+    chebpol = ch.ChebyshevPolynomials(EMIN, np.inf, "exp")
+    exact = chebpol.polynomial_list(N)(ENERGIES) @ weights_bar
+
+    result = fit.fit_cheb_matrix_elements(correlator, cov, tshift=TSHIFT, Emin=EMIN)
+    assert result.shape == (N+1,)
+    assert_allclose(result, exact, rtol=0, atol=TOL)
+    assert_array_equal(result, fit.fit_cheb_matrix_elements(correlator_bar, cov, Emin=EMIN))
+
+
+def test_tshift_samples():
+    # Each row is shifted and normalised by its own C(t_s), as by hand;
+    # the default cov is that of the samples of Cbar.
+    t = np.arange(N+1+TSHIFT)
+    correlator = np.exp(-np.outer(t, ENERGIES)) @ (3.7*WEIGHTS)
+    rng = np.random.default_rng(1)
+    data = correlator * (1 + 0.01*rng.normal(size=(11, N+1+TSHIFT)))
+    data_bar = data[:, TSHIFT:]/data[:, TSHIFT:TSHIFT+1]
+    assert_array_equal(
+        fit.fit_cheb_matrix_elements(data, tshift=TSHIFT, Emin=EMIN, seed=0),
+        fit.fit_cheb_matrix_elements(data_bar, Emin=EMIN, seed=0),
+    )
+
+
+def test_tshift_input(resampled):
+    correlator, cov = resampled
+    for tshift in (-1, N+1, 1.0):
+        with pytest.raises(ValueError, match="tshift"):
+            fit.fit_cheb_matrix_elements(correlator, cov, tshift=tshift, Emin=EMIN)
+    # Zero or not finite at tshift: one sample is enough.
+    for value in (0, np.nan, np.inf):
+        data = correlator.copy()
+        data[2, 1] = value
+        with pytest.raises(ValueError, match="non-zero at tshift"):
+            fit.fit_cheb_matrix_elements(data, tshift=1, Emin=EMIN)
+    # A covariance of C rather than of Cbar, with tshift > 0.
+    with pytest.raises(ValueError, match="cov must be the covariance of the normalised"):
+        fit.fit_cheb_matrix_elements(correlator, cov, tshift=1, Emin=EMIN)
 
 
 def test_jackknife_warning(resampled):

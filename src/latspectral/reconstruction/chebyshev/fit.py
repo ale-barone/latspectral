@@ -181,10 +181,25 @@ def covariance(data: np.ndarray, resampling: str = 'bootstrap') -> np.ndarray:
     return prefactor*(deviations.T @ deviations)/num_bins
 
 
+def _normalise(correlator: np.ndarray, tshift: int) -> np.ndarray:
+    # Cbar(t) = C(t + tshift)/C(tshift), each row by its own C(tshift):
+    # the column tshift:tshift+1 keeps the axis. Cbar(0) = x/x = 1
+    # exactly, so a correlator already normalised comes back unchanged.
+    correlator = np.asarray(correlator, dtype=float)
+    T = correlator.shape[-1]
+    if not isinstance(tshift, (int, np.integer)) or not 0 <= tshift < T:
+        raise ValueError(f"tshift must be an integer in [0, {T}), not {tshift!r}")
+    norm = correlator[..., tshift:tshift+1]
+    if not np.all(np.isfinite(norm) & (norm != 0)):
+        raise ValueError("correlator must be finite and non-zero at tshift in every sample.")
+    return correlator[..., tshift:]/norm
+
+
 def fit_cheb_matrix_elements(
     correlator: np.ndarray,
     cov: np.ndarray | None = None,
     *,
+    tshift: int = 0,
     N: int | None = None,
     Emin: float = 0,
     seed: int | str | None = None,
@@ -194,19 +209,30 @@ def fit_cheb_matrix_elements(
     r"""
     Fit the Chebyshev matrix elements, bounded by 1, to a correlator.
 
-    For a normalised correlator
-    :math:`C(t) = \int d\omega\, \rho(\omega)\, e^{-\omega t}`,
-    :math:`C(0) = 1`, the matrix elements are
-    :math:`\langle \tilde{T}_k \rangle = \int d\omega\, \rho(\omega)\,
-    \tilde{T}_k(\omega)`, with :math:`\tilde{T}_k` the Chebyshev
-    polynomials on :math:`[E_\mathrm{min}, \infty)` with the map
-    ``'exp'``. From :math:`e^{-\omega t} = \sum_k a_k^{(t)}
-    \tilde{T}_k(\omega)` (:meth:`ChebyshevPower.coeff_matrix
+    The correlator
+    :math:`C(t) = \int d\omega\, \rho(\omega)\, e^{-\omega t}` is
+    shifted by :math:`t_s` and normalised, each row by its own
+    :math:`C(t_s)`,
+
+    .. math::
+
+        \bar{C}(t) = \frac{C(t + t_s)}{C(t_s)}
+        = \int d\omega\, \bar{\rho}(\omega)\, e^{-\omega t},
+        \qquad \bar{\rho}(\omega)
+        = \frac{\rho(\omega)\, e^{-\omega t_s}}{C(t_s)},
+
+    so that :math:`\bar{C}(0) = 1`. The matrix elements are
+    :math:`\langle \tilde{T}_k \rangle = \int d\omega\,
+    \bar{\rho}(\omega)\, \tilde{T}_k(\omega)`, with
+    :math:`\tilde{T}_k` the Chebyshev polynomials on
+    :math:`[E_\mathrm{min}, \infty)` with the map ``'exp'``. From
+    :math:`e^{-\omega t} = \sum_k a_k^{(t)} \tilde{T}_k(\omega)`
+    (:meth:`ChebyshevPower.coeff_matrix
     <latspectral.polynomials.chebyshev.ChebyshevPower.coeff_matrix>`),
 
     .. math::
 
-        C(t) = \sum_{k=0}^N a_k^{(t)} \langle \tilde{T}_k \rangle,
+        \bar{C}(t) = \sum_{k=0}^N a_k^{(t)} \langle \tilde{T}_k \rangle,
         \qquad \langle \tilde{T}_0 \rangle = 1,
 
     fitted to the data at :math:`t = 1, \dots, N` with
@@ -215,7 +241,7 @@ def fit_cheb_matrix_elements(
 
     .. math::
 
-        \chi^2 = (C - d)^T \mathrm{cov}^{-1} (C - d)
+        \chi^2 = (\bar{C} - d)^T \mathrm{cov}^{-1} (\bar{C} - d)
         + \sum_{k=1}^N \frac{(\tau_k - \mu_k)^2}{\sigma^2}
 
     over the :math:`\tau_k`. The prior on each
@@ -224,19 +250,24 @@ def fit_cheb_matrix_elements(
     Parameters
     ----------
     correlator : np.ndarray
-        Correlator at :math:`t = 0, 1, \dots, T - 1`, of shape ``(T,)``,
-        or ``(1+n, T)`` with the central value in row 0 and ``n``
-        bootstrap or jackknife samples below. Normalised:
-        ``correlator[..., 0] == 1`` in every row.
+        Correlator :math:`C(t)` at :math:`t = 0, 1, \dots, T - 1`, of
+        shape ``(T,)``, or ``(1+n, T)`` with the central value in row 0
+        and ``n`` bootstrap or jackknife samples below. It need not be
+        normalised.
     cov : np.ndarray or None, optional
-        Covariance of ``correlator``, of shape ``(T, T)``, as labc's
+        Covariance of the normalised correlator :math:`\bar{C}`, of
+        shape ``(T - tshift, T - tshift)``, as labc's
         ``DataStats.cov``. Only the block of :math:`t = 1, \dots, N` is
         used, the same for every row; it must be positive definite.
-        ``None``, the default, computes it from the samples with
-        :func:`covariance` and ``resampling``: a correlator without
-        samples needs it.
+        ``None``, the default, computes it from the samples of
+        :math:`\bar{C}` with :func:`covariance` and ``resampling``: a
+        correlator without samples needs it.
+    tshift : int, optional
+        The shift :math:`t_s = 2t_0`, a number of time slices in
+        ``[0, T)``. Default 0, for :math:`\bar{C}(t) = C(t)/C(0)`.
     N : int, optional
-        Highest degree fitted, at most ``T - 1``. Default ``T - 1``.
+        Highest degree fitted, at most ``T - 1 - tshift``. Default
+        ``T - 1 - tshift``.
     Emin : float, optional
         Lower end :math:`E_\mathrm{min}` of the spectral density, in
         lattice units. Default 0.
@@ -267,7 +298,9 @@ def fit_cheb_matrix_elements(
     Raises
     ------
     ValueError
-        If ``correlator`` is not normalised, ``resampling`` is unknown,
+        If ``tshift`` is not an integer in ``[0, T)``, ``correlator``
+        is zero or not finite at ``tshift`` in a row, ``cov`` is not of
+        shape ``(T - tshift, T - tshift)``, ``resampling`` is unknown,
         ``cov`` is ``None`` for a correlator without samples, or the
         coefficients :math:`a_k^{(t)}` overflow (for ``N`` of several
         hundred).
@@ -299,22 +332,26 @@ def fit_cheb_matrix_elements(
     The minimum is found by :func:`scipy.optimize.least_squares` with
     tolerances ``ftol``, ``xtol`` and ``gtol`` of 1e-12.
     """
-    # (T,) or (1+n, T). t = 0 is 1 by normalisation and is not fitted.
-    correlator = np.asarray(correlator)
-    # The fit sets <T_0> = 1: a correlator not normalised would give the
-    # other <T_k> on the wrong scale, without any sign of it.
-    if not np.all(correlator[..., 0] == 1):
-        raise ValueError("correlator must be normalised: correlator[..., 0] == 1 in every sample.")
+    # (T,) or (1+n, T), shifted and normalised: the fit sets <T_0> = 1,
+    # which matches Cbar(0) = 1, and t = 0 is not fitted.
+    correlator = _normalise(correlator, tshift)
+    T = correlator.shape[-1]
     if N is None:
-        N = correlator.shape[-1] - 1
+        N = T - 1
     correlator_fit = np.atleast_2d(correlator)[:, 1:N+1]
 
-    # cov is (T, T), as labc's DataStats.cov, by default computed the
-    # same way from the samples: the block of t = 1, ..., N.
+    # cov is (T, T) for Cbar, as labc's DataStats.cov, by default
+    # computed the same way from the samples: the block of
+    # t = 1, ..., N.
     if cov is None:
         if correlator.ndim != 2 or len(correlator) < 2:
             raise ValueError("cov is required for a correlator without samples.")
         cov = covariance(correlator, resampling)
+    elif np.shape(cov) != (T, T):
+        raise ValueError(
+            f"cov must be the covariance of the normalised correlator, of shape {(T, T)}, "
+            f"not {np.shape(cov)}",
+        )
     cov = np.asarray(cov)[1:N+1, 1:N+1]
     cov_inv = np.linalg.inv(cov)
     cov_inv_sqrt = cholesky(cov_inv)
