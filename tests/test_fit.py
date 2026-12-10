@@ -174,6 +174,70 @@ def test_draw_priors():
         assert_allclose(error(samples, resampling), sigma, rtol=0.02)
 
 
+def random_resampled(num_bins=20, T=5):
+    """Random (1+num_bins, T) data, rows of different scales."""
+    rng = np.random.default_rng(2)
+    return rng.normal(size=(1+num_bins, T))*np.arange(1, T+1)
+
+
+@pytest.mark.parametrize("resampling", ["bootstrap", "jackknife"])
+def test_covariance(resampling):
+    data = random_resampled()
+    cov = fit.covariance(data, resampling)
+    num_bins = len(data) - 1
+    prefactor = 1 if resampling == "bootstrap" else num_bins - 1
+    by_hand = sum(np.outer(x - data[0], x - data[0]) for x in data[1:])*prefactor/num_bins
+    assert cov.shape == (data.shape[1],)*2
+    assert_allclose(cov, by_hand, rtol=0, atol=1e-14*np.abs(by_hand).max())
+    # Its diagonal is labc's error squared.
+    assert_allclose(np.diag(cov), error(data, resampling)**2, rtol=1e-14)
+
+
+@pytest.mark.parametrize("resampling, stats_id", [("bootstrap", "Boot"), ("jackknife", "Jack")])
+def test_covariance_labc(resampling, stats_id):
+    labc_data = pytest.importorskip("labc.data")
+    labc_stats = pytest.importorskip("labc.stats")
+    data = random_resampled()
+    datastats = labc_data.DataStats(data[0], data[1:], labc_stats.StatsType(stats_id))
+    expected = datastats.cov
+    result = fit.covariance(data, resampling)
+    assert_allclose(result, expected, rtol=0, atol=1e-14*np.abs(expected).max())
+
+
+def test_covariance_input():
+    data = random_resampled()
+    with pytest.raises(ValueError, match="shape"):
+        fit.covariance(data[0])
+    with pytest.raises(ValueError, match="shape"):
+        fit.covariance(data[:1])
+    with pytest.raises(ValueError, match="resampling"):
+        fit.covariance(data, "jacknife")
+
+
+@pytest.mark.filterwarnings("ignore:jackknife is linear")
+@pytest.mark.parametrize("resampling", ["bootstrap", "jackknife"])
+def test_cov_from_samples(resampled, resampling):
+    """Without cov, the fit uses covariance() of its samples."""
+    correlator, _ = resampled
+    cov = fit.covariance(correlator, resampling)
+    expected = fit.fit_cheb_matrix_elements(
+        correlator,
+        cov,
+        Emin=EMIN,
+        seed=0,
+        resampling=resampling,
+    )
+    result = fit.fit_cheb_matrix_elements(correlator, Emin=EMIN, seed=0, resampling=resampling)
+    assert_array_equal(result, expected)
+
+
+def test_cov_required(resampled):
+    correlator, _ = resampled
+    for no_samples in (correlator[0], correlator[:1]):
+        with pytest.raises(ValueError, match="cov is required"):
+            fit.fit_cheb_matrix_elements(no_samples, Emin=EMIN)
+
+
 @pytest.mark.filterwarnings("error")
 def test_resampling_input(resampled):
     correlator, cov = resampled

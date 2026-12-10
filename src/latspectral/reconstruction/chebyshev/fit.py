@@ -39,6 +39,13 @@ def seed_from_string(s: str) -> int:
     return int.from_bytes(hashlib.sha256(s.encode("utf-8")).digest()[:4], "big")
 
 
+def _check_resampling(resampling: str) -> None:
+    if resampling not in ('bootstrap', 'jackknife'):
+        raise ValueError(
+            f"resampling must be 'bootstrap' or 'jackknife', not {resampling!r}",
+        )
+
+
 def _draw_priors(
     num_bins: int,
     N: int,
@@ -54,10 +61,7 @@ def _draw_priors(
     # central value than the error, and the jackknife error multiplies
     # their spread by sqrt(num_bins - 1): their prior centres are drawn
     # with width sigma/sqrt(num_bins - 1).
-    if resampling not in ('bootstrap', 'jackknife'):
-        raise ValueError(
-            f"resampling must be 'bootstrap' or 'jackknife', not {resampling!r}",
-        )
+    _check_resampling(resampling)
     if num_bins == 0:
         return np.empty((0, N))
     # The jackknife sees erf only near the central value: where the
@@ -132,9 +136,54 @@ def erf_wrapper_derivative(x: np.ndarray, sigma: float = 1) -> np.ndarray:
     return np.sqrt(2/np.pi)/sigma*np.exp(-x**2/(2*sigma**2))
 
 
+def covariance(data: np.ndarray, resampling: str = 'bootstrap') -> np.ndarray:
+    r"""
+    Covariance of resampled data, as labc's ``DataStats.cov``.
+
+    .. math::
+
+        \mathrm{cov}(t, t') = \frac{f}{n} \sum_{b=1}^n
+        \left(x_b(t) - x_0(t)\right) \left(x_b(t') - x_0(t')\right),
+
+    with :math:`x_0` the central value, :math:`x_b` the :math:`n`
+    resamples, and :math:`f = 1` for bootstrap, :math:`f = n - 1` for
+    jackknife. The deviations are taken from the central value, not
+    from the average of the resamples.
+
+    Parameters
+    ----------
+    data : np.ndarray
+        Of shape ``(1+n, T)``: the central value in row 0, the
+        resamples in rows :math:`1, \dots, n`, with :math:`n \geq 1`.
+    resampling : str, optional
+        ``'bootstrap'`` (default) or ``'jackknife'``.
+
+    Returns
+    -------
+    np.ndarray
+        The covariance, of shape ``(T, T)``.
+
+    Raises
+    ------
+    ValueError
+        If ``data`` is not of shape ``(1+n, T)`` with
+        :math:`n \geq 1`, or ``resampling`` is unknown.
+    """
+    _check_resampling(resampling)
+    data = np.asarray(data, dtype=float)
+    if data.ndim != 2 or len(data) < 2:
+        raise ValueError(
+            f"data must be of shape (1+n, T) with n >= 1 resamples, not {data.shape}",
+        )
+    num_bins = len(data) - 1
+    prefactor = 1 if resampling == 'bootstrap' else num_bins - 1
+    deviations = data[1:] - data[0]
+    return prefactor*(deviations.T @ deviations)/num_bins
+
+
 def fit_cheb_matrix_elements(
     correlator: np.ndarray,
-    cov: np.ndarray,
+    cov: np.ndarray | None = None,
     *,
     N: int | None = None,
     Emin: float = 0,
@@ -179,10 +228,13 @@ def fit_cheb_matrix_elements(
         or ``(1+n, T)`` with the central value in row 0 and ``n``
         bootstrap or jackknife samples below. Normalised:
         ``correlator[..., 0] == 1`` in every row.
-    cov : np.ndarray
+    cov : np.ndarray or None, optional
         Covariance of ``correlator``, of shape ``(T, T)``, as labc's
         ``DataStats.cov``. Only the block of :math:`t = 1, \dots, N` is
         used, the same for every row; it must be positive definite.
+        ``None``, the default, computes it from the samples with
+        :func:`covariance` and ``resampling``: a correlator without
+        samples needs it.
     N : int, optional
         Highest degree fitted, at most ``T - 1``. Default ``T - 1``.
     Emin : float, optional
@@ -196,7 +248,7 @@ def fit_cheb_matrix_elements(
     resampling : str, optional
         ``'bootstrap'`` (default) or ``'jackknife'``, the resampling of
         the samples in ``correlator``. It sets the width of the prior
-        centres.
+        centres, and the covariance when ``cov`` is ``None``.
     jac : str, optional
         ``'analytic'`` (default) for the exact Jacobian, or a
         finite-difference scheme of
@@ -216,8 +268,9 @@ def fit_cheb_matrix_elements(
     ------
     ValueError
         If ``correlator`` is not normalised, ``resampling`` is unknown,
-        or the coefficients :math:`a_k^{(t)}` overflow (for ``N`` of
-        several hundred).
+        ``cov`` is ``None`` for a correlator without samples, or the
+        coefficients :math:`a_k^{(t)}` overflow (for ``N`` of several
+        hundred).
 
     Warns
     -----
@@ -256,8 +309,12 @@ def fit_cheb_matrix_elements(
         N = correlator.shape[-1] - 1
     correlator_fit = np.atleast_2d(correlator)[:, 1:N+1]
 
-    # cov is (T, T), as labc's DataStats.cov: the block of
-    # t = 1, ..., N.
+    # cov is (T, T), as labc's DataStats.cov, by default computed the
+    # same way from the samples: the block of t = 1, ..., N.
+    if cov is None:
+        if correlator.ndim != 2 or len(correlator) < 2:
+            raise ValueError("cov is required for a correlator without samples.")
+        cov = covariance(correlator, resampling)
     cov = np.asarray(cov)[1:N+1, 1:N+1]
     cov_inv = np.linalg.inv(cov)
     cov_inv_sqrt = cholesky(cov_inv)
