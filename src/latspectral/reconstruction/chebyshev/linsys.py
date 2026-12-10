@@ -70,7 +70,7 @@ class ChebyshevLinearSolver:
             normalised: each row is shifted and normalised by its own
             :math:`C(t_s)`.
         tshift : int, optional
-            The shift :math:`t_s = 2t_0`, a number of time slices in
+            The shift :math:`t_s`, a number of time slices in
             ``[0, T)``. Default 0, for :math:`\bar{C}(t) = C(t)/C(0)`.
 
         Returns

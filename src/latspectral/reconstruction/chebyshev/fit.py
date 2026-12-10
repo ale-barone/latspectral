@@ -263,7 +263,7 @@ def fit_cheb_matrix_elements(
         :math:`\bar{C}` with :func:`covariance` and ``resampling``: a
         correlator without samples needs it.
     tshift : int, optional
-        The shift :math:`t_s = 2t_0`, a number of time slices in
+        The shift :math:`t_s`, a number of time slices in
         ``[0, T)``. Default 0, for :math:`\bar{C}(t) = C(t)/C(0)`.
     N : int, optional
         Highest degree fitted, at most ``T - 1 - tshift``. Default
