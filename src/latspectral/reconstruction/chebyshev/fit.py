@@ -136,7 +136,7 @@ def erf_wrapper_derivative(x: np.ndarray, sigma: float = 1) -> np.ndarray:
     return np.sqrt(2/np.pi)/sigma*np.exp(-x**2/(2*sigma**2))
 
 
-def covariance(data: np.ndarray, resampling: str = 'bootstrap') -> np.ndarray:
+def _covariance(data: np.ndarray, resampling: str = 'bootstrap') -> np.ndarray:
     r"""
     Covariance of resampled data, as labc's ``DataStats.cov``.
 
@@ -260,8 +260,11 @@ def fit_cheb_matrix_elements(
         ``DataStats.cov``. Only the block of :math:`t = 1, \dots, N` is
         used, the same for every row; it must be positive definite.
         ``None``, the default, computes it from the samples of
-        :math:`\bar{C}` with :func:`covariance` and ``resampling``: a
-        correlator without samples needs it.
+        :math:`\bar{C}` as labc does,
+        :math:`\frac{f}{n} \sum_{b=1}^n (x_b - x_0)(x_b - x_0)^T`,
+        with :math:`x_0` the central value, :math:`x_b` the :math:`n`
+        samples, and :math:`f = 1` for bootstrap, :math:`f = n - 1` for
+        jackknife: a correlator without samples needs it.
     tshift : int, optional
         The shift :math:`t_s`, a number of time slices in
         ``[0, T)``. Default 0, for :math:`\bar{C}(t) = C(t)/C(0)`.
@@ -346,7 +349,7 @@ def fit_cheb_matrix_elements(
     if cov is None:
         if correlator.ndim != 2 or len(correlator) < 2:
             raise ValueError("cov is required for a correlator without samples.")
-        cov = covariance(correlator, resampling)
+        cov = _covariance(correlator, resampling)
     elif np.shape(cov) != (T, T):
         raise ValueError(
             f"cov must be the covariance of the normalised correlator, of shape {(T, T)}, "
