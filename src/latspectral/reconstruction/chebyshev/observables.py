@@ -11,15 +11,23 @@ def observable(approx: ChebyshevApprox, cheb_matrix_elements: np.ndarray) -> flo
     Kernel integrated over the spectral density.
 
     The kernel :math:`K(\omega) \approx c_0/2 + \sum_{k \geq 1} c_k
-    \tilde{T}_k(\omega)` integrated over the spectral density of the
-    normalised correlator, whose moments are the matrix elements
-    :math:`\langle \tilde{T}_k \rangle`,
+    \tilde{T}_k(\omega)` integrated over the spectral density
+    :math:`\bar{\rho}(\omega) = \rho(\omega)\, e^{-\omega t_s}/C(t_s)`
+    of the shifted and normalised correlator
+    :math:`\bar{C}(t) = C(t + t_s)/C(t_s)`, whose moments are the
+    matrix elements :math:`\langle \tilde{T}_k \rangle`,
     :math:`\langle \tilde{T}_0 \rangle = 1`:
 
     .. math::
 
-        \int d\omega\, \rho(\omega)\, K(\omega) \approx
+        \int d\omega\, \bar{\rho}(\omega)\, K(\omega) \approx
         \frac{c_0}{2} + \sum_{k=1}^N c_k \langle \tilde{T}_k \rangle.
+
+    For the observable :math:`\int d\omega\, \rho(\omega)\, K(\omega)`
+    itself, approximate :math:`K(\omega; t_s) = e^{\omega t_s}
+    K(\omega)` and multiply the result by :math:`C(t_s)`, as
+    :class:`~latspectral.reconstruction.chebyshev.ChebyshevReconstruction`
+    does.
 
     Parameters
     ----------

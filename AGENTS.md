@@ -8,14 +8,19 @@ LatSpectral reconstructs smeared spectral densities from Euclidean correlators.
 - `reconstruction/<method>/`: everything specific to one method.
 - New method: new folder in `reconstruction/`. New polynomial family: new module in `polynomials/`.
 - A reconstruction method never imports from another method. Shared code moves up to `polynomials/` or `kernels/`.
+- Public names of a method are exported by `reconstruction/<method>/__init__.py`, listed in `__all__`. `kernels/` and `polynomials/` export nothing: their names are imported from the modules.
 - Documentation: API pages in `docs/source/api/`, theory in `docs/source/theory/<method>/`, notebooks in `examples/`.
 
 ## Data conventions (do not change silently)
 
 - Arrays are `(T,)` or `(1+n, T)`: row 0 is the central value, rows 1.. are resamples.
 - Energies and times are in lattice units.
+- Correlators need not be normalised. With the shift t_s, `tshift` in the code (default 0), each row is divided by its own C(t_s): Cbar(t) = C(t + t_s)/C(t_s), so that <T_0> = 1.
+- A given `cov` is that of Cbar, of shape `(T - tshift, T - tshift)`. Without it, the fit computes it from the resamples as labc does: deviations from row 0, times 1/n for bootstrap and (n - 1)/n for jackknife.
+- The kernel is approximated as K(omega; t_s) = e^(omega t_s) K(omega), and the observable is C(t_s) <K>. `ChebyshevReconstruction.approx` and `ChebyshevReconstruction.observable` apply the two factors.
+- t_0 = t_s/2 appears only in the theory page, which connects with the paper. Code, docstrings, tests and notebooks use t_s (`tshift`).
 - `ChebyshevApprox.coeff` returns c_0 before the factor 1/2; `observable` applies it.
-- Functions take NumPy arrays only; the fit needs an explicit `cov`. Resampled objects such as labc's `DataStats` are converted outside the package (see `_compat.py`).
+- Functions take NumPy arrays only. Resampled objects such as labc's `DataStats` are converted outside the package (see `_compat.py`).
 
 ## Code style
 
